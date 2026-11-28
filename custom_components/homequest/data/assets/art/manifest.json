@@ -9457,13 +9457,20 @@
    "id": "robe_1.vert",
    "key": "layer:set:robe_1.vert:boy:front",
    "keying": {
-    "cloth_filled": 0,
     "fringe_left": 0,
-    "green_left": 0,
+    "green_left": 1,
+    "rod_clean": 220832,
     "rod_px": 47268
    },
    "kind": "layer",
    "overlays": {
+    "fist": {
+     "file": "layers/set/robe_1.vert_boy_front.fist.webp",
+     "h": 62,
+     "w": 67,
+     "x": 282,
+     "y": 386
+    },
     "lhand": {
      "file": "layers/set/robe_1.vert_boy_front.lhand.webp",
      "h": 59,
@@ -9478,14 +9485,22 @@
    "tilt": {
     "20": {
      "file": "layers/set/robe_1.vert_boy_front.tilt20.webp",
+     "fist": {
+      "file": "layers/set/robe_1.vert_boy_front.tilt20.fist.webp",
+      "h": 71,
+      "w": 73,
+      "x": 280,
+      "y": 381
+     },
      "h": 949,
-     "w": 439,
-     "x": 281,
+     "w": 440,
+     "x": 280,
      "y": 59
     }
    },
    "view": "front",
    "w": 438,
+   "weapon_front": true,
    "x": 282,
    "y": 59,
    "z": 20
@@ -9719,54 +9734,54 @@
   "layer:set:robe_2.angle:boy:front": {
    "body": "boy",
    "drift": {
-    "dx": 0.0263,
+    "dx": 0.0215,
     "dy": -0.3732,
-    "scale": 0.1023
+    "scale": 0.0973
    },
-   "figure_h": 997,
+   "figure_h": 994,
    "file": "layers/set/robe_2.angle_boy_front.webp",
    "grip": {
-    "angle": 17.62,
+    "angle": 17.63,
     "bottom": [
-     351.5,
-     542.7
+     352.7,
+     540.5
     ],
-    "bottom_len": 98.9,
-    "gap": 44.2,
+    "bottom_len": 98.5,
+    "gap": 44.0,
     "point": [
-     314.9,
-     427.4
+     316.3,
+     425.7
     ],
     "top": [
-     223.6,
-     139.6
+     225.2,
+     139.2
     ],
-    "top_len": 279.8,
-    "width": 23.1
+    "top_len": 278.7,
+    "width": 23.0
    },
-   "h": 999,
+   "h": 995,
    "hands": {
     "fist": {
      "point": [
-      314.9,
-      427.4
+      316.3,
+      425.7
      ]
     },
     "lhand": {
      "forearm": [
-      707.1,
-      534.4
+      706.5,
+      533.4
      ],
      "point": [
-      713.0,
-      580.1
+      712.9,
+      579.7
      ]
     }
    },
    "head": [
-    511.5,
+    512.0,
     60,
-    196
+    195
    ],
    "head_score": 0.904,
    "id": "robe_2.angle",
@@ -9774,33 +9789,33 @@
    "keying": {
     "fringe_left": 0,
     "green_left": 0,
-    "rod_clean": 97601,
-    "rod_px": 16970
+    "rod_clean": 97408,
+    "rod_px": 16936
    },
    "kind": "layer",
    "overlays": {
     "fist": {
      "file": "layers/set/robe_2.angle_boy_front.fist.webp",
      "h": 101,
-     "w": 85,
-     "x": 283,
-     "y": 388
+     "w": 86,
+     "x": 284,
+     "y": 386
     },
     "lhand": {
      "file": "layers/set/robe_2.angle_boy_front.lhand.webp",
-     "h": 70,
-     "w": 63,
-     "x": 674,
+     "h": 69,
+     "w": 77,
+     "x": 660,
      "y": 549
     }
    },
    "pose": "angle",
-   "revision": 3,
+   "revision": 4,
    "slot": "set",
    "view": "front",
-   "w": 454,
+   "w": 453,
    "weapon_front": true,
-   "x": 283,
+   "x": 284,
    "y": 60,
    "z": 20
   },
@@ -9908,34 +9923,34 @@
      172.5
     ],
     "bottom_len": 69.8,
-    "gap": 41.1,
+    "gap": 43.1,
     "point": [
-     342.8,
-     132.8
+     343.7,
+     132.3
     ],
     "top": [
      539.2,
      36.8
     ],
-    "top_len": 198.0,
+    "top_len": 195.9,
     "width": 16.9
    },
    "h": 972,
    "hands": {
     "fist": {
      "point": [
-      342.8,
-      132.8
+      343.7,
+      132.3
      ]
     },
     "lhand": {
      "forearm": [
-      709.1,
-      528.3
+      709.0,
+      528.2
      ],
      "point": [
       712.7,
-      580.1
+      580.0
      ]
     }
    },
@@ -9951,7 +9966,7 @@
     "cloth_filled": 0,
     "fringe_left": 0,
     "green_left": 0,
-    "rod_px": 9113
+    "rod_px": 9100
    },
    "kind": "layer",
    "overlays": {
@@ -9964,7 +9979,7 @@
     }
    },
    "pose": "raise",
-   "revision": 1,
+   "revision": 2,
    "slot": "set",
    "view": "front",
    "w": 470,
@@ -10055,79 +10070,79 @@
   "layer:set:robe_2.swing:boy:front": {
    "body": "boy",
    "drift": {
-    "dx": 0.0526,
+    "dx": 0.055,
     "dy": -0.378,
-    "scale": 0.0773
+    "scale": 0.0818
    },
-   "figure_h": 973,
+   "figure_h": 977,
    "file": "layers/set/robe_2.swing_boy_front.webp",
    "grip": {
     "angle": -29.65,
     "bottom": [
-     180.7,
-     788.3
+     179.7,
+     791.6
     ],
-    "bottom_len": 285.9,
-    "gap": 22.6,
+    "bottom_len": 287.1,
+    "gap": 22.7,
     "point": [
-     327.7,
-     530.0
+     327.4,
+     532.1
     ],
     "top": [
-     349.1,
-     492.4
+     348.8,
+     494.6
     ],
     "top_len": 31.9,
-    "width": 21.6
+    "width": 21.7
    },
-   "h": 975,
+   "h": 979,
    "hands": {
     "fist": {
      "point": [
-      327.7,
-      530.0
+      327.4,
+      532.1
      ]
     },
     "lhand": {
      "forearm": [
-      705.6,
-      526.5
+      706.9,
+      527.4
      ],
      "point": [
-      709.6,
-      579.9
+      711.1,
+      580.1
      ]
     }
    },
    "head": [
-    515.5,
+    516.0,
     60,
     193
    ],
-   "head_score": 0.862,
+   "head_score": 0.861,
    "id": "robe_2.swing",
    "key": "layer:set:robe_2.swing:boy:front",
    "keying": {
     "cloth_filled": 0,
     "fringe_left": 0,
     "green_left": 0,
-    "rod_px": 13458
+    "rod_px": 13433
    },
    "kind": "layer",
    "overlays": {
     "lhand": {
      "file": "layers/set/robe_2.swing_boy_front.lhand.webp",
      "h": 67,
-     "w": 65,
-     "x": 671,
+     "w": 66,
+     "x": 672,
      "y": 549
     }
    },
    "pose": "swing",
-   "revision": 1,
+   "revision": 2,
    "slot": "set",
    "view": "front",
-   "w": 454,
+   "w": 456,
    "x": 282,
    "y": 60,
    "z": 20
@@ -10268,13 +10283,20 @@
    "id": "robe_2.vert",
    "key": "layer:set:robe_2.vert:boy:front",
    "keying": {
-    "cloth_filled": 0,
     "fringe_left": 0,
     "green_left": 10,
+    "rod_clean": 224001,
     "rod_px": 48443
    },
    "kind": "layer",
    "overlays": {
+    "fist": {
+     "file": "layers/set/robe_2.vert_boy_front.fist.webp",
+     "h": 102,
+     "w": 81,
+     "x": 280,
+     "y": 380
+    },
     "lhand": {
      "file": "layers/set/robe_2.vert_boy_front.lhand.webp",
      "h": 63,
@@ -10289,6 +10311,13 @@
    "tilt": {
     "20": {
      "file": "layers/set/robe_2.vert_boy_front.tilt20.webp",
+     "fist": {
+      "file": "layers/set/robe_2.vert_boy_front.tilt20.fist.webp",
+      "h": 84,
+      "w": 93,
+      "x": 278,
+      "y": 379
+     },
      "h": 975,
      "w": 442,
      "x": 278,
@@ -10297,6 +10326,7 @@
    },
    "view": "front",
    "w": 440,
+   "weapon_front": true,
    "x": 280,
    "y": 59,
    "z": 20
@@ -10653,11 +10683,11 @@
     },
     "lhand": {
      "forearm": [
-      706.7,
-      526.7
+      706.6,
+      526.5
      ],
      "point": [
-      701.5,
+      701.0,
       583.0
      ]
     }
@@ -10673,8 +10703,8 @@
    "keying": {
     "fringe_left": 0,
     "green_left": 0,
-    "rod_clean": 127544,
-    "rod_px": 25034
+    "rod_clean": 127538,
+    "rod_px": 25023
    },
    "kind": "layer",
    "overlays": {
@@ -10694,7 +10724,7 @@
     }
    },
    "pose": "angle",
-   "revision": 5,
+   "revision": 6,
    "slot": "set",
    "view": "front",
    "w": 452,
@@ -10821,11 +10851,11 @@
     },
     "lhand": {
      "forearm": [
-      706.7,
-      524.5
+      706.4,
+      524.2
      ],
      "point": [
-      694.8,
+      694.9,
       577.5
      ]
     }
@@ -10842,7 +10872,7 @@
     "cloth_filled": 0,
     "fringe_left": 0,
     "green_left": 0,
-    "rod_px": 9625
+    "rod_px": 9607
    },
    "kind": "layer",
    "overlays": {
@@ -10855,7 +10885,7 @@
     }
    },
    "pose": "raise",
-   "revision": 2,
+   "revision": 3,
    "slot": "set",
    "view": "front",
    "w": 494,
@@ -10953,47 +10983,47 @@
    "figure_h": 943,
    "file": "layers/set/robe_3.swing_girl_front.webp",
    "grip": {
-    "angle": -31.19,
+    "angle": -31.2,
     "bottom": [
      190.9,
      762.5
     ],
     "bottom_len": 273.2,
-    "gap": 18.4,
+    "gap": 20.4,
     "point": [
-     337.1,
-     520.9
+     337.7,
+     520.0
     ],
     "top": [
      365.9,
      473.3
     ],
-    "top_len": 46.4,
+    "top_len": 44.4,
     "width": 21.1
    },
    "h": 945,
    "hands": {
     "fist": {
      "point": [
-      337.1,
-      520.9
+      337.7,
+      520.0
      ]
     },
     "lhand": {
      "forearm": [
-      713.5,
-      524.1
+      713.3,
+      522.9
      ],
      "point": [
-      706.4,
-      578.9
+      707.0,
+      576.3
      ]
     }
    },
    "head": [
     507.5,
     60,
-    195
+    196
    ],
    "head_score": 0.863,
    "id": "robe_3.swing",
@@ -11002,20 +11032,20 @@
     "cloth_filled": 0,
     "fringe_left": 0,
     "green_left": 0,
-    "rod_px": 13428
+    "rod_px": 13393
    },
    "kind": "layer",
    "overlays": {
     "lhand": {
      "file": "layers/set/robe_3.swing_girl_front.lhand.webp",
-     "h": 60,
-     "w": 111,
-     "x": 646,
-     "y": 549
+     "h": 63,
+     "w": 110,
+     "x": 647,
+     "y": 546
     }
    },
    "pose": "swing",
-   "revision": 3,
+   "revision": 4,
    "slot": "set",
    "view": "front",
    "w": 473,
@@ -11079,13 +11109,20 @@
    "id": "robe_3.vert",
    "key": "layer:set:robe_3.vert:boy:front",
    "keying": {
-    "cloth_filled": 0,
     "fringe_left": 0,
-    "green_left": 2,
+    "green_left": 0,
+    "rod_clean": 220122,
     "rod_px": 46755
    },
    "kind": "layer",
    "overlays": {
+    "fist": {
+     "file": "layers/set/robe_3.vert_boy_front.fist.webp",
+     "h": 83,
+     "w": 82,
+     "x": 289,
+     "y": 381
+    },
     "lhand": {
      "file": "layers/set/robe_3.vert_boy_front.lhand.webp",
      "h": 60,
@@ -11100,104 +11137,127 @@
    "tilt": {
     "20": {
      "file": "layers/set/robe_3.vert_boy_front.tilt20.webp",
+     "fist": {
+      "file": "layers/set/robe_3.vert_boy_front.tilt20.fist.webp",
+      "h": 86,
+      "w": 85,
+      "x": 287,
+      "y": 378
+     },
      "h": 950,
-     "w": 429,
-     "x": 288,
+     "w": 430,
+     "x": 287,
      "y": 59
     }
    },
    "view": "front",
-   "w": 427,
-   "x": 290,
+   "w": 428,
+   "weapon_front": true,
+   "x": 289,
    "y": 59,
    "z": 20
   },
   "layer:set:robe_3.vert:girl:front": {
    "body": "girl",
    "drift": {
-    "dx": -0.0116,
+    "dx": -0.0139,
     "dy": 0.2963,
-    "scale": 0.1084
+    "scale": 0.1134
    },
-   "figure_h": 923,
+   "figure_h": 927,
    "file": "layers/set/robe_3.vert_girl_front.webp",
    "grip": {
     "angle": 1.2,
     "bottom": [
-     334.3,
-     979.9
+     334.1,
+     983.1
     ],
-    "bottom_len": 593.9,
-    "gap": 36.9,
+    "bottom_len": 596.4,
+    "gap": 39.1,
     "point": [
-     321.5,
-     367.8
+     321.1,
+     367.3
     ],
     "top": [
-     315.7,
-     91.7
+     315.4,
+     91.1
     ],
-    "top_len": 257.8,
-    "width": 23.3
+    "top_len": 256.8,
+    "width": 23.4
    },
-   "h": 925,
+   "h": 929,
    "hands": {
     "fist": {
      "point": [
-      321.5,
-      367.8
+      321.1,
+      367.3
      ]
     },
     "lhand": {
      "forearm": [
-      664.4,
-      500.0
+      665.4,
+      498.0
      ],
      "point": [
-      662.9,
-      548.2
+      663.7,
+      544.2
      ]
     }
    },
    "head": [
-    508.0,
-    60,
+    508.5,
+    59,
     191
    ],
    "head_score": 0.869,
    "id": "robe_3.vert",
    "key": "layer:set:robe_3.vert:girl:front",
    "keying": {
-    "cloth_filled": 0,
     "fringe_left": 0,
-    "green_left": 0,
-    "rod_px": 41786
+    "green_left": 3,
+    "rod_clean": 205656,
+    "rod_px": 41755
    },
    "kind": "layer",
    "overlays": {
+    "fist": {
+     "file": "layers/set/robe_3.vert_girl_front.fist.webp",
+     "h": 92,
+     "w": 77,
+     "x": 294,
+     "y": 337
+    },
     "lhand": {
      "file": "layers/set/robe_3.vert_girl_front.lhand.webp",
-     "h": 59,
+     "h": 65,
      "w": 86,
-     "x": 610,
-     "y": 521
+     "x": 611,
+     "y": 516
     }
    },
    "pose": "vert",
-   "revision": 3,
+   "revision": 4,
    "slot": "set",
    "tilt": {
     "20": {
      "file": "layers/set/robe_3.vert_girl_front.tilt20.webp",
-     "h": 925,
-     "w": 402,
-     "x": 294,
+     "fist": {
+      "file": "layers/set/robe_3.vert_girl_front.tilt20.fist.webp",
+      "h": 96,
+      "w": 85,
+      "x": 293,
+      "y": 333
+     },
+     "h": 929,
+     "w": 404,
+     "x": 293,
      "y": 59
     }
    },
    "view": "front",
-   "w": 400,
-   "x": 296,
+   "w": 403,
+   "weapon_front": true,
+   "x": 294,
    "y": 59,
    "z": 20
   },
@@ -16023,6 +16083,6 @@
    "taupe": "#B68B6C"
   }
  },
- "updated": 1795828257,
+ "updated": 1795887397,
  "version": 1
 }

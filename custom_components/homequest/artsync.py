@@ -19,7 +19,13 @@ def _files(item):
     for group in (item.get("variants") or {}).values():
         out += list(group.values())
     # v1.9.2: the bow's tilted fist set (layers/set/*.tilt20.webp) - without it a refit left the old file beside a new manifest
-    out += [t["file"] for t in (item.get("tilt") or {}).values() if isinstance(t, dict) and t.get("file")]
+    # and its own overlays (tilt.<angle>.fist of the rod-clean robes, v1.9.2 UAT) - every nested {"file": ...} of a tilt entry
+    for t in (item.get("tilt") or {}).values():
+        if not isinstance(t, dict):
+            continue
+        if t.get("file"):
+            out.append(t["file"])
+        out += [o["file"] for o in t.values() if isinstance(o, dict) and o.get("file")]
     return out
 
 
