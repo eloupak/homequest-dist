@@ -5,7 +5,7 @@ The code and the art in this repository and in the release packages are licensed
 Attribution-NonCommercial-NoDerivatives 4.0 International License (CC BY-NC-ND 4.0):
 https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode - the full text follows below.
 
-Exception: the fonts Alegreya SC and Nunito (custom_components/homequest/frontend/fonts/) are licensed under the
+Exception: the fonts Alegreya SC, Nunito and MedievalSharp (custom_components/homequest/frontend/fonts/) are licensed under the
 SIL Open Font License 1.1, see LICENSE-fonts/ (and the OFL-*.txt files next to the fonts).
 
 =======================================================================

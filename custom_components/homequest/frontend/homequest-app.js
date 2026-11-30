@@ -8,7 +8,7 @@ import { headerName } from "./lib/headname.js";
 import { Api } from "./lib/api.js";
 import { coin, h, icon } from "./lib/dom.js";
 import { avatar } from "./views/common.js";
-import { errText } from "./lib/cs.js";
+import { QUEST_TEXTS, errText } from "./lib/cs.js";
 import { SOUND_IN_PROD, SoundBank, approvedKeys, dailyAllDone, rewardsSince } from "./lib/sound.js";
 import { ART_CSS, IllustratedStage, loadArtManifest } from "./lib/layers.js";
 import { CSS } from "./styles.js";
@@ -19,6 +19,8 @@ import { renderNotStarted, renderSetup } from "./views/setup.js";
 import { renderQuests } from "./views/quests.js";
 import { renderPinPad } from "./views/pin.js";            // #129 (15): the PIN settings are hidden (not used); the pad stays while a PIN is set
 import { bgExists, introDialog, renderQuest, stageDialog } from "./views/quest.js";
+import { renderSignpost } from "./views/signpost.js";
+import { kidWaitingCard } from "./views/joint.js";
 import { renderPrep, siegeMode, victoryFlow } from "./views/siege.js";
 import { itemGift } from "./views/transition.js";       // #226 point 6: "Máš luk!"
 import { layoutReport, reportLines, viewportHeight } from "./lib/layout.js";
@@ -37,7 +39,8 @@ const TABS = [
   { id: "quests", label: "Úkoly", icon: "mdi:format-list-checks" },
   { id: "hero", label: "Hrdina", icon: "mdi:sword-cross" },
   { id: "inv", label: "Inventář", icon: "mdi:bag-personal" },
-  { id: "story", label: "Quest", icon: "mdi:castle", needsStory: true },
+  { id: "games", label: QUEST_TEXTS.tab_quest, icon: "mdi:sign-direction", needsStory: true },     // #153: the signpost to the minigames
+  { id: "story", label: QUEST_TEXTS.tab_chronicle, icon: "mdi:book-open-page-variant", needsStory: true },   // #153: the old Quest tab = Kronika
 ];   // #129: Rodič is no tab any more: the shield in the header (the game's bar is hidden on the Rodič screen)
 const KIDS_IN_ROW = 4;            // #129: more children than this = a drop-down list in the header instead of the portraits
 const PARENT = { id: "parent", icon: "mdi:shield-account", label: "Rodič" };
@@ -246,6 +249,7 @@ class HomeQuestPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._closeZoom(true);
+    if (this._beat) { clearInterval(this._beat.id); document.removeEventListener("visibilitychange", this._beat.vis); this._beat = null; }   // #240
     this._vpOn = false;
     if (this._vpHandler) {
       window.removeEventListener("resize", this._vpHandler);
@@ -379,9 +383,10 @@ class HomeQuestPanel extends HTMLElement {
       items: Object.fromEntries(cat.items.map((i) => [i.id, i])),
       stage: this.stage, ui: this.ui, assets: ASSETS, api: this.api,
       rerender: () => this.render(),
-      playIntro: () => this._playIntro(),
-      playStage: (at) => this._playStage(at, false),
-      playSiegeWon: (stage) => this._playSiegeWon(stage, false),
+      // #153: the replays of the Kronika tab, each with a cross that stops it (nothing is written)
+      playIntro: () => this._replayWrap((layer, end) => this._playIntro(false, layer, end)),
+      playStage: (at) => this._replayWrap((layer, end) => this._playStage(at, false, layer, end)),
+      playSiegeWon: (stage) => this._replayWrap((layer, end) => this._playSiegeWon(stage, false, layer, end)),
       siegeBack: () => this._siegeBack(),
       openHunt: () => this._openHunt(),                                  // #189: Quest -> Na lov
       bench: () => this._openBench(),                                    // #174: Test výkonu (Rodič -> O hře)
@@ -436,7 +441,8 @@ class HomeQuestPanel extends HTMLElement {
     const needHero = (kid && !kid.hero && this.tab !== "parent") || waiting;
     const siege = needHero ? null : siegeMode(this.view, kid, ctx.kidId);       // the siege of the fortress (#118): the child's panel goes straight into it
     if (this.tab === "parent" && !ctx.isAdmin) this.tab = "quests";
-    if (this.tab === "story" && !ctx.view.story) this.tab = "quests";
+    if ((this.tab === "story" || this.tab === "games") && !ctx.view.story) this.tab = "quests";
+    if (this.tab !== "games" && this.ui) { this.ui.signNote = null; this.ui.rained = false; }   // 2026-11-29: leaving the Quest tab closes the note; the next opening may rain again (one sign each)
 
     this.stage.begin("v");
     const scroll = this._main.scrollTop;
@@ -446,6 +452,10 @@ class HomeQuestPanel extends HTMLElement {
       else if (!kid && !setupOpen) content = h("div", { class: "empty" }, "Žádné dítě není nastavené.");
       else if (this.tab === "parent" && ctx.pin.enabled && !ctx.pin.unlocked) content = renderPinPad(ctx);
       else if (!kid) content = renderSetup(ctx);
+      else if (siege && siege.mode === "prep" && (this._gateGo || this._siegeGame === true)) {   // #153 UAT: the sign "K bráně" goes straight into the battle
+        if (this._gateGo) { this._gateGo = false; queueMicrotask(() => this._openSiegeGame()); }
+        content = h("div", { class: "empty", "data-id": "siege-going" }, "Do boje…");   // while the game layer loads
+      }
       else if (siege && siege.mode === "prep") content = renderPrep(ctx, () => this._openSiegeGame(), () => this._siegeAway());
       else if (needHero) content = h("div", { class: "card", "data-nohero": "" }, h("h2", {}, "Hrdina se připravuje…"), h("p", { class: "muted" }, "Hrdina tohoto dítěte ještě není nastavený. Nastavuje se v katalogu (rodič)."));
       else if (this.tab === "parent" && ctx.pin.enabled && !ctx.pin.unlocked) content = renderPinPad(ctx);
@@ -453,20 +463,40 @@ class HomeQuestPanel extends HTMLElement {
       else if (this.tab === "hero") content = renderHero(ctx);
       else if (this.tab === "inv") content = renderInventory(ctx);
       else if (this.tab === "story" && ctx.view.story) content = renderQuest(ctx);
+      else if (this.tab === "games" && ctx.view.story) content = renderSignpost(ctx);
       else content = renderQuests(ctx);
     } catch (e) {
       console.error("render failed", e);
       content = h("div", { class: "card" }, h("h2", {}, "Něco se pokazilo"), h("p", {}, String(e.message || e)));
     }
     this.stage.end();
+    const jw = siege && siege.mode === "waiting" && this.tab !== "parent" ? (ctx.view.joint || []).find((a) => a.kind === "siege" && a.state === "waiting") : null;
+    if (jw) content = h("div", {}, kidWaitingCard(jw, ctx.kidId), content);   // #240: the children wait for the parent's alarm, the tabs stay open
     this._main.replaceChildren(content);
+    this._main.classList.toggle("fit", !!(content && content.dataset && content.dataset.id === "signpost"));   // #153 UAT: the signpost fits the screen, no scroll
     this._main.scrollTop = scroll;
     this._renderHeader(ctx, needHero);
     this._renderFortress(ctx, needHero);
-    this._renderNav(ctx, needHero, siege || (waiting ? { waiting } : null) || (!kid ? { nokid: true } : null));
+    this._renderNav(ctx, needHero, (siege && siege.mode !== "waiting" ? siege : null) || (waiting ? { waiting } : null) || (!kid ? { nokid: true } : null));
     this._renderSheet();
     this._maybeIntro(ctx, needHero);
     this._maybeBowHunt(ctx, needHero);
+    this._heartbeat(ctx);
+  }
+
+  /** #240: while a joint action waits or runs, a child's panel (the child, or a child panel /homequest-<dítě> on any phone) tells the server
+   *  every 20 s that it is open and visible ("at its phone"); a hidden page (a locked phone, another app) sends nothing. */
+  _heartbeat(ctx) {
+    const on = !!(ctx.kid && (!ctx.isAdmin || this._panelKid) && (ctx.view.joint || []).length);
+    const kidId = ctx.kidId;
+    if (on && this._beat && this._beat.kid === kidId) return;
+    if (this._beat) { clearInterval(this._beat.id); document.removeEventListener("visibilitychange", this._beat.vis); this._beat = null; }
+    if (!on) return;
+    const beat = () => { if (document.visibilityState !== "hidden" && this.isConnected) this.api.call("here", { kid_id: kidId }).catch(() => {}); };
+    const vis = () => { if (document.visibilityState === "visible") beat(); };
+    this._beat = { kid: kidId, id: setInterval(beat, 20000), vis };
+    document.addEventListener("visibilitychange", vis);
+    beat();
   }
 
   /** #226 point 6: after the child's first purchase of the hunt's item (the server sets kid.seen.bow_hunt = "pending") one window
@@ -537,16 +567,35 @@ class HomeQuestPanel extends HTMLElement {
   }
 
   /** Play the scene of a stage. claim = false: a replay (the parent), nothing is paid. */
-  _playStage(go, claim) {
+  _playStage(go, claim, layer = null, end = null) {
     const ctx = this._ctx();
     this._introOpen = true;
     this.sound.play("quest_progress");
     const kidId = ctx.kidId;
     stageDialog(ctx, ctx.view.story, go, (ok) => {
       this._introOpen = false;
+      if (end) end();
       if (claim && ok) this._markStage(kidId, go.index);
       if (claim && !ok) (this._stageFailed = this._stageFailed || new Set()).add(`${kidId}.${go.stage.id}`);
-    }, { layer: this._layer, claim, pickOnly: !!(claim && go.pickOnly) });
+    }, { layer: layer || this._layer, claim, pickOnly: !!(claim && go.pickOnly) });
+  }
+
+  /** #153: a replay from the Kronika tab in its own wrapper over the story layer, with the cross in the top right corner: the cross removes
+   *  the wrapper (all scenes of the replay) and nothing is written (the callbacks of the replay never run). run(layer, end): end() = the replay
+   *  finished by itself. The first, automatic showing of a scene has no wrapper and so no cross. */
+  _replayWrap(run) {
+    if (this._introOpen) return;
+    const wrap = h("div", { class: "replay-wrap", "data-id": "replay" });
+    const end = () => wrap.remove();
+    const close = () => {
+      if (!wrap.isConnected) return;
+      wrap.remove();
+      this._introOpen = false;
+      this.render();
+    };
+    wrap.append(h("button", { class: "replay-x", "data-act": "replay-close", "aria-label": QUEST_TEXTS.replay_close, onclick: close }, icon("mdi:close", 28)));
+    this._layer.append(wrap);
+    run(wrap, end);
   }
 
   /** A stage celebration seen to the end: on this device and on the server (another phone does not play it again, v1.4.0). */
@@ -562,7 +611,7 @@ class HomeQuestPanel extends HTMLElement {
   _maybeSiege(ctx) {
     if (this._introOpen || this._siegeGame) return;
     const sm = siegeMode(ctx.view, ctx.kid, ctx.kidId);
-    if (!sm || sm.mode === "prep") return;
+    if (!sm || sm.mode === "prep" || sm.mode === "waiting") return;
     if (this._stageFailed && this._stageFailed.has(`${ctx.kidId}.${sm.stage.id}.${sm.mode}`)) return;
     if (sm.mode === "scene") this._playSiegeScene(sm.stage);
     else this._playSiegeWon(sm.stage, true);
@@ -589,11 +638,11 @@ class HomeQuestPanel extends HTMLElement {
   }
 
   /** claim = false: the replay from the Quest tab (the amulets only to look at). */
-  _playSiegeWon(stage, claim) {
+  _playSiegeWon(stage, claim, layer = null, end = null) {
     if (this._introOpen) return;
     const ctx = this._ctx();
     this._introOpen = true;
-    victoryFlow(ctx, ctx.view.story, stage, { layer: this._layer, claim, onDone: () => { this._introOpen = false; this.render(); } });
+    victoryFlow(ctx, ctx.view.story, stage, { layer: layer || this._layer, claim, onDone: () => { this._introOpen = false; if (end) end(); this.render(); } });
   }
 
   /** The cross (#118): the child is away from this attack (on the server: no jump into it by itself on any device), the panel shows the hero. */
@@ -604,13 +653,17 @@ class HomeQuestPanel extends HTMLElement {
     this.render();
   }
 
-  /** The Quest button of the battle (#118): back into the attack (or, after the win, a replay only for this child), then the preparation. */
+  /** The sign "K bráně" (#118, #153 UAT 2026-11-29): back into the attack (or, after the win, a replay only for this child), straight into the battle
+   *  without the preparation (who goes to the gate is ready; the equipment is on Hrdina / Inventář). The game layer waits for the other child itself.
+   *  The preparation stays for the other ways in (the panel during an attack, the parent's start, #240) and after the game closes. */
   async _siegeBack() {
     const sg = this.view.siege;
     if (!sg) return;
     const ok = await this._ctx().act(sg.active ? "siege_away" : "siege_replay", sg.active ? { away: false } : {}, { quiet: true });
     if (!ok) return this.toast("Do bitvy se teď nedá.", "error");
-    if (sg.active) this.view.siege = { ...sg, away: (sg.away || []).filter((k) => k !== this.kidId) };
+    const away = (sg.away || []).filter((k) => k !== this.kidId);              // the new view may come later
+    this.view.siege = sg.active ? { ...sg, away } : { ...sg, active: true, replay: true, away: Object.keys(this.view.kids || {}).filter((k) => k !== this.kidId) };
+    this._gateGo = true;                     // render(): instead of the preparation (after the stage's scene, if this child has not seen it yet) the game
     this.render();
   }
 
@@ -653,7 +706,7 @@ class HomeQuestPanel extends HTMLElement {
     }
   }
 
-  _playIntro(first = false) {
+  _playIntro(first = false, layer = null, end = null) {
     const ctx = this._ctx();
     const story = ctx.view.story;
     if (!story || this._introOpen) return;
@@ -661,11 +714,12 @@ class HomeQuestPanel extends HTMLElement {
     const kidId = ctx.kidId;
     const dlg = introDialog(ctx, story, () => {
       this._introOpen = false;
+      if (end) end();
       markIntroSeen(localStorage, kidId);
       if (!ctx.isAdmin) this._ctx().act("story_seen", { what: "intro" }, { quiet: true });
       this.render();                                   // a reached stage is celebrated right after the intro
     });
-    this._layer.append(dlg);
+    (layer || this._layer).append(dlg);
   }
 
   _renderHeader(ctx, needHero) {

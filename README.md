@@ -54,5 +54,5 @@ to go back to an earlier version after an update, restore the backup instead of 
 
 ## License
 HomeQuest (code and art) is licensed under [CC BY-NC-ND 4.0](LICENSE): you may install and use it for free for private purposes.
-You may not modify it, share modified versions or use it commercially. The fonts Alegreya SC and Nunito are under the SIL Open Font
+You may not modify it, share modified versions or use it commercially. The fonts Alegreya SC, Nunito and MedievalSharp are under the SIL Open Font
 License (`LICENSE-fonts/`).

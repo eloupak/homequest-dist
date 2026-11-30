@@ -1407,6 +1407,35 @@ def siege_start(state: dict[str, Any], story: dict[str, Any] | None, ts: str) ->
     return {"stage": info["stage"], "changed": False, "replay": bool(rec.get("replay_started_at"))}
 
 
+def siege_start_for(state: dict[str, Any], story: dict[str, Any] | None, only: list[str] | None, ts: str) -> dict[str, Any]:
+    """#240: the parent's "Zatroubit na poplach" (joint action): starts the attack as siege_start; with `only` (the children at their phones) the
+    others are away from this attack (as after the cross): the lobby does not wait for them and each comes in by its sign "K bráně" in Quest."""
+    res = siege_start(state, story, ts)
+    if only is not None:
+        info = siege_info(state, story)
+        attack = _siege_attack(state["sieges"][info["stage"]])
+        for k, kid in (state.get("kids") or {}).items():
+            marks = kid.setdefault("siege_away", {})
+            if k in only:
+                marks.pop(info["stage"], None)
+            elif kid.get("hero") is not None:
+                marks[info["stage"]] = attack
+    return res
+
+
+def siege_notify_due(state: dict[str, Any], story: dict[str, Any] | None, ts: str) -> str | None:
+    """#240: the stage of a siege that waits for the parent and whose notification has not gone out yet: marks it (sieges.<stage>.notified_at)
+    and returns the stage, else None. Once per siege; a started or won siege never notifies."""
+    info = siege_info(state, story)
+    if not info or not info["waiting"]:
+        return None
+    rec = state.setdefault("sieges", {}).setdefault(info["stage"], {"won_at": None, "lost": 0})
+    if rec.get("notified_at"):
+        return None
+    rec["notified_at"] = ts
+    return info["stage"]
+
+
 def siege_away(state: dict[str, Any], story: dict[str, Any] | None, kid_id: str, away: bool) -> dict[str, Any]:
     """The cross (#118): away = True, the child left the running attack (from the preparation or from the game): its panel does not go
     into the siege by itself any more (on any device), the lobby does not wait for it, nothing is lost or given. away = False: the Quest
@@ -1476,9 +1505,16 @@ def mark_scene_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id:
     return {"kid_id": kid_id, "stage": stage_id, "what": what}
 
 
-def mark_story_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id: str, what: str, index: int | None = None) -> dict[str, Any]:
+# #153 addendum 1: the places of the Quest signpost a child can unlock (frontend lib/games_list.js GAMES ids); the rain over a sign is
+# kept in kid.seen.signs. A new minigame = a new id here and in GAMES.
+SIGN_IDS = ("gate", "hunt")
+
+
+def mark_story_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id: str, what: str, index: int | None = None,
+                    game: str | None = None) -> dict[str, Any]:
     """The child has seen the intro (what="intro") or the celebration of a fortress stage up to `index` (what="stage") on some device: kid["seen"]
-    = {intro, stage} (v1.4.0, #118). Before, this was only in the browser (localStorage), so a new phone played the intro again."""
+    = {intro, stage} (v1.4.0, #118). Before, this was only in the browser (localStorage), so a new phone played the intro again.
+    what="sign" (#153 addendum 1): the rain washed the mud off the sign `game` (kid.seen.signs, once per child and place)."""
     kid = _kid(state, kid_id)
     seen = kid.setdefault("seen", {"intro": False, "stage": 0})
     if what == "intro":
@@ -1490,8 +1526,14 @@ def mark_story_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id:
         seen["stage"] = max(int(seen.get("stage", 0)), int(index))
     elif what == "bow_hunt":                                           # #226 point 6: the "Máš luk!" window was closed
         seen["bow_hunt"] = True
+    elif what == "sign":                                               # #153 addendum 1: the rain washed the mud off this sign
+        if game not in SIGN_IDS:
+            raise HomeQuestError(ERR_INVALID_PARAMS, "game: a place of the signpost")
+        signs = seen.setdefault("signs", [])
+        if game not in signs:
+            signs.append(game)
     else:
-        raise HomeQuestError(ERR_INVALID_PARAMS, "what: intro, stage or bow_hunt")
+        raise HomeQuestError(ERR_INVALID_PARAMS, "what: intro, stage, bow_hunt or sign")
     return {"kid_id": kid_id, "seen": dict(seen)}
 
 

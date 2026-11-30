@@ -12,6 +12,7 @@ import { settingsSections } from "./settings.js";
 import { renderSetup } from "./setup.js";
 import { REPORT_REPO, reportUrl } from "../lib/report.js";
 import { TASK_KINDS as KINDS, kindHead } from "../lib/taskkinds.js";
+import { parentJointCard } from "./joint.js";
 
 export const PARENT_TABS = [["overview", "Přehled"], ["settings", "Nastavení"], ["about", "O hře"]];
 export const LICENSE_URL = "https://creativecommons.org/licenses/by-nc-nd/4.0/deed.cs";
@@ -89,6 +90,7 @@ function overviewTab(ctx) {
   const out = [];
   const upd = updateBanner(ctx.view.update);                     // v1.7 (#141): a new version for the parent, only when there is one
   if (upd) out.push(upd);
+  for (const a of ctx.view.joint || []) out.push(parentJointCard(ctx, a, pConfirm));   // #240: a joint action waits for the parent (the siege's alarm)
   // --- approvals: hidden when no child needs them (all switches off and nothing waits)
   const pending = pendingList(ctx);
   const anyApproval = ctx.cat.kids.some((k) => ctx.view.kids[k.id] && ctx.view.kids[k.id].require_approval);

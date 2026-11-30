@@ -22,7 +22,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
-from . import access, art, bootstrap, logic, setup, story_migrations, story_texts, story_vars, todo_items, upgrade
+from . import access, art, bootstrap, joint, logic, setup, story_migrations, story_texts, story_vars, todo_items, upgrade
 from .catalog import catalog_for_client, parse_catalog, preview_items, with_kids, with_previews
 from .const import (
     UPDATE_URL,
@@ -34,6 +34,7 @@ from .const import (
     DOMAIN,
     ERR_FORBIDDEN,
     ERR_INVALID_PARAMS,
+    ERR_NOT_FOUND,
     ART_SUBDIR,
     EVENT_ART_IMPORTED,
     EVENT_PURCHASE,
@@ -71,13 +72,13 @@ class Identity:
         self.via = via
 
 
-def _hunt_needs_item() -> str | None:
-    """#226: hunt.yaml entry.needs_item (blocking file read: run in the executor); None when the hunt's configuration cannot be read."""
+def _hunt_entry() -> dict:
+    """#226: hunt.yaml entry (needs_item, min_stage; blocking file read: run in the executor); {} when the hunt's configuration cannot be read."""
     try:
         from .game.learning import load_config
-        return ((load_config().get("entry") or {}).get("needs_item")) or None
+        return dict(load_config().get("entry") or {})
     except Exception:  # noqa: BLE001 - the game runs without the hunt
-        return None
+        return {}
 
 
 class HomeQuestManager:
@@ -115,6 +116,8 @@ class HomeQuestManager:
         self.add_kid_todo: Callable[[], None] | None = None      # todo.py (v1.8): the To-do list of a child added / removed while HA runs
         self.todo_lists: dict[str, Any] = {}                    # todo.py: kid_id -> its To-do list entity (homequest.add_task targets)
         self.kids_changed: Callable[[], Any] | None = None   # __init__: (un)register the child panels after a child was added / renamed / removed
+        self.presence = joint.Presence()                    # #240: which child panel is open now (heartbeat homequest/here), memory only
+        self._presence_timer: Callable[[], None] | None = None
 
     # ------------------------------------------------------------ setup ----
 
@@ -138,7 +141,8 @@ class HomeQuestManager:
         await self.async_load_story()                 # optional: a broken story.yaml never stops the game
         saved = await self._store.async_load()
         self.state = saved if isinstance(saved, dict) else logic.new_state()
-        self._hunt_item_cfg = await self.hass.async_add_executor_job(_hunt_needs_item)   # #226: known before the migrations (the hunt loads later)
+        self._hunt_entry_cfg = await self.hass.async_add_executor_job(_hunt_entry)       # #226: known before the migrations (the hunt loads later)
+        self._hunt_item_cfg = self._hunt_entry_cfg.get("needs_item") or None
         pkg = Path(__file__).parent
         self.version, has_data = await self.hass.async_add_executor_job(lambda: (bootstrap.package_version(pkg / "manifest.json"), (pkg / "data").is_dir()))
         for key in ("backup_failed", "migration_failed", "panel_failed", "restart_required"):   # raised again below when still true
@@ -537,6 +541,17 @@ class HomeQuestManager:
                 continue
             self.hass.async_create_task(self._call_notify(target, data))
 
+    def _send_joint_notification(self, kind: str, key: str) -> None:
+        """#240: one notification to the parents' phones (the task notification targets) when a joint action starts to wait for them."""
+        body = joint.notification(kind)
+        targets = self.state.get("notify_targets") or []
+        if not body or not targets:
+            return
+        data = {**body, "data": {"tag": f"homequest-joint-{key}"}}
+        for target in targets:
+            if self.hass.services.has_service("notify", target):
+                self.hass.async_create_task(self._call_notify(target, data))
+
     async def _call_notify(self, target: str, data: dict[str, Any]) -> None:
         try:
             await self.hass.services.async_call("notify", target, data, blocking=True)
@@ -776,6 +791,7 @@ class HomeQuestManager:
             "fortress": {"done": max(0, fortress_done(self.state) - ((self.story or {}).get("fortress") or {}).get("baseline", 0)),
                          "stage": logic.fortress_stage(self.state, self.story)},       # the index of the reached stage: shop items with min_stage (#187)
             "siege": logic.siege_info(self.state, self.story),
+            "joint": self.joint_view(),                                          # #240: joint actions (the siege waits for the parent's alarm)
             "hunt": self._hunt_view(list(out)),
             "pin": {"enabled": bool(self.state.get("parent_pin"))} if ident.is_admin else None,
             "kids": out,
@@ -1008,6 +1024,7 @@ class HomeQuestManager:
             _, ts = self._now()
             marks = {k: (id(v["history"][-1]) if v["history"] else None) for k, v in self.state.get("kids", {}).items()}
             result = fn(ts)  # raises HomeQuestError before anything is saved
+            due = logic.siege_notify_due(self.state, getattr(self, "story", None), ts)     # #240: the parents once, when the siege starts to wait for them
             via = VIA.get()
             if via:                                      # traceability: what a child panel on the parent's phone did is marked in the history
                 for k, v in self.state.get("kids", {}).items():
@@ -1018,6 +1035,8 @@ class HomeQuestManager:
                         entry["via"] = via
             await self._store.async_save(self.state)
         self._notify()
+        if due:
+            self._send_joint_notification("siege", due)
         return result
 
     async def _midnight(self, _now: Any) -> None:
@@ -1240,11 +1259,62 @@ class HomeQuestManager:
         kids = [k for k in self.catalog["kids"] if (self.state.get("kids", {}).get(k) or {}).get("hero") and k not in info["away"]]
         return {"stage": info["stage"], "game": info["game"], "kids": kids, "looks": logic.siege_looks(self.state, kids)}
 
+    # ------------------------------------------------------- joint actions (#240) ----
+
+    def _game_phase(self) -> str | None:
+        """The phase of the game session of the siege now (lobby / running), None without one."""
+        hub = self.hass.data.get(DOMAIN + "_games")
+        s = getattr(hub, "session", None) if hub else None
+        if s is None or s.phase not in ("lobby", "running"):
+            return None
+        return s.phase
+
+    def joint_view(self) -> list[dict[str, Any]]:
+        """The joint actions that wait for a parent or run (joint.py): for the parent's card and the children's "we are waiting"."""
+        kids = [{"id": k, "name": self._kid_name(k)} for k in self.catalog["kids"] if (self.state.get("kids", {}).get(k) or {}).get("hero")]
+        present = self.presence.present([k["id"] for k in kids])
+        return joint.actions(joint.siege_action(logic.siege_info(self.state, self.story), kids, present, self._game_phase()))
+
+    def notify_view(self) -> None:
+        """Push the view again (the phase of a game changed, a child came to / left its phone)."""
+        self._notify()
+
+    def here(self, kid_id: str) -> dict[str, Any]:
+        """The heartbeat of a child's panel (#240). A child that was not present pushes the view (the parent's card and the other child see it);
+        a timer pushes it again when the next child stops being present."""
+        logic._kid(self.state, kid_id)
+        if self.presence.here(kid_id):
+            self._notify()
+        self._schedule_presence()
+        return {"kid_id": kid_id, "present": True}
+
+    def _schedule_presence(self) -> None:
+        if self._presence_timer:
+            self._presence_timer()
+            self._presence_timer = None
+        left = self.presence.next_expiry()
+        if left is None:
+            return
+        from homeassistant.helpers.event import async_call_later
+
+        def fire(_now: Any) -> None:
+            self._presence_timer = None
+            self._notify()
+            self._schedule_presence()
+
+        self._presence_timer = async_call_later(self.hass, left + 1, fire)
+
+    async def async_joint_start(self, action_id: str, kids: list[str] | None) -> dict[str, Any]:
+        """The parent's button of a joint action (#240). The siege: siege_start; `kids` = start only for these children (the others come later)."""
+        if not action_id.startswith("siege:"):
+            raise HomeQuestError(ERR_NOT_FOUND, f"no joint action '{action_id}'")
+        return await self._mutate(lambda ts: logic.siege_start_for(self.state, self.story, kids, ts))
+
     async def async_scene_seen(self, kid_id: str, stage_id: str, what: str = "scene") -> dict[str, Any]:
         return await self._mutate(lambda ts: logic.mark_scene_seen(self.state, self.story, kid_id, stage_id, what))
 
-    async def async_story_seen(self, kid_id: str, what: str, index: int | None) -> dict[str, Any]:
-        return await self._mutate(lambda ts: logic.mark_story_seen(self.state, self.story, kid_id, what, index))
+    async def async_story_seen(self, kid_id: str, what: str, index: int | None, game: str | None = None) -> dict[str, Any]:
+        return await self._mutate(lambda ts: logic.mark_story_seen(self.state, self.story, kid_id, what, index, game))
 
     async def async_siege_start(self) -> dict[str, Any]:
         """The parent's button / the service homequest.start_siege (idempotent)."""

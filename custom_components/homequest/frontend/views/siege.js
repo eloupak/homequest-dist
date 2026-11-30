@@ -15,13 +15,15 @@ import { pausableTimeout } from "../lib/upright.js";
 const WON_KEY = (kidId, stage) => `homequest.siegewon.${kidId}.${stage}`;
 const reduced = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-/** What the siege wants from this child's panel now: {mode: "scene" | "prep" | "victory", stage} or null (no siege, the parent's panel, all done,
+/** What the siege wants from this child's panel now: {mode: "scene" | "waiting" | "prep" | "victory", stage} or null (no siege, the parent's panel, all done,
  *  or the child left this attack with the cross: kept on the server, `siege.away`, #118; the Quest button brings it back). */
 export function siegeMode(view, kid, kidId) {
   const sg = view.siege;
   if (!sg || view.is_admin || !kid || !kid.hero || !view.story) return null;
   const stage = view.story.fortress.stages.find((s) => s.id === sg.stage);
   if (!stage || !stage.siege) return null;
+  // #240: reached, waiting for the parent's alarm: the stage's scene once, then the panel stays as it is with the card "Skřeti se blíží!" on top
+  if (sg.waiting) return { mode: (kid.scenes || []).includes(sg.stage) ? "waiting" : "scene", stage };
   if (sg.active && kidId && (sg.away || []).includes(kidId)) return null;
   if (sg.active) return { mode: sg.replay || (kid.scenes || []).includes(sg.stage) ? "prep" : "scene", stage };   // a replay: straight to the preparation
   const defended = !sg.won_kids || !sg.won_kids.length || !kidId || sg.won_kids.includes(kidId);      // left the winning game: no amulet (#118)

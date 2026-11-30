@@ -70,6 +70,14 @@ export function errText(err) {
   return ERRORS[err.code] || err.message || "Něco se nepovedlo.";
 }
 
+/** Czech plural of "úkol": 1 úkol, 2-4 úkoly, 0 and 5+ úkolů. */
+export function tasksWord(n) {
+  const a = Math.abs(n);
+  if (a === 1) return "úkol";
+  if (a >= 2 && a <= 4) return "úkoly";
+  return "úkolů";
+}
+
 /** Czech plural of "zlaťák": 1 zlaťák, 2-4 zlaťáky, 0 and 5+ zlaťáků. */
 export function coinsWord(n) {
   const a = Math.abs(n);
@@ -108,3 +116,24 @@ export function historyText(e, cat) {
     default: return e.type;
   }
 }
+
+/** #153: texts of the Quest tab (the signpost) and of the Kronika tab; one place, ready for the translations of #161. */
+export const QUEST_TEXTS = {
+  tab_quest: "Quest",
+  tab_chronicle: "Kronika",
+  sign_gate: "K bráně",
+  sign_hunt: "Na lov",
+  signpost_empty: "Cesty se otevřou, až tvrz poroste.",
+  signpost_label: "Rozcestník",
+  mud_note: "Tuhle cestu ještě neznáme.",                                                         // #153 add. 1: a tap on a sign covered in mud
+  mud_left: ({ left }) => `Ještě ${left} ${tasksWord(left)}.`,                                     // ... when the place opens with the fortress (N from the data)
+  locked_gate_wait: "K bráně vyrazíš, až kastelán zatroubí na poplach.",                           // the gate is clean (100), the battle not open yet
+  locked_hunt: "Lovec {lovec} čeká, až budeš mít luk. Koupíš ho v obchodě.",                       // {lovec} = the story variable (view.hunt.hunter)
+  chronicle_title: "Kronika",
+  chronicle_level: (n) => `Tvrz · úroveň ${n}`,
+  chronicle_empty: "Zatím tu nic není.",
+  play: "Přehrát",
+  replay_close: "Ukončit",
+  stage_default: (n) => `Přestavba tvrze ${n}`,
+  intro_default: "Začátek příběhu",
+};

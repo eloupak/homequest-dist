@@ -52,5 +52,5 @@ k předchozí verzi se po aktualizaci vracejte obnovením zálohy, ne instalací
 
 ## Licence
 HomeQuest (kód i grafika) je pod licencí [CC BY-NC-ND 4.0](LICENSE): smíte ho zdarma instalovat a používat pro soukromé účely.
-Nesmíte ho upravovat, šířit upravené verze ani používat komerčně. Písma Alegreya SC a Nunito jsou pod licencí SIL Open Font
+Nesmíte ho upravovat, šířit upravené verze ani používat komerčně. Písma Alegreya SC, Nunito a MedievalSharp jsou pod licencí SIL Open Font
 License (`LICENSE-fonts/`).

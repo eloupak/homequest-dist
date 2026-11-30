@@ -89,11 +89,12 @@ async def ws_scene_seen(mgr: HomeQuestManager, ident: Identity, connection: Any,
     return await mgr.async_scene_seen(mgr.require_kid(ident), msg["stage"], msg["what"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "homequest/story_seen", vol.Required("what"): vol.In(("intro", "stage", "bow_hunt")), vol.Optional("index"): int, **KID})
+@websocket_api.websocket_command({vol.Required("type"): "homequest/story_seen", vol.Required("what"): vol.In(("intro", "stage", "bow_hunt", "sign")), vol.Optional("index"): int,
+                                   vol.Optional("game"): str, **KID})
 @_handler()
 async def ws_story_seen(mgr: HomeQuestManager, ident: Identity, connection: Any, msg: dict) -> Any:
     """The intro / a stage celebration seen to the end on this device: kept on the server, so another phone does not play it again (v1.4.0)."""
-    return await mgr.async_story_seen(mgr.require_kid(ident), msg["what"], msg.get("index"))
+    return await mgr.async_story_seen(mgr.require_kid(ident), msg["what"], msg.get("index"), msg.get("game"))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homequest/siege_start", **KID})
@@ -101,6 +102,22 @@ async def ws_story_seen(mgr: HomeQuestManager, ident: Identity, connection: Any,
 async def ws_siege_start(mgr: HomeQuestManager, ident: Identity, connection: Any, msg: dict) -> Any:
     """The parent's "Spustit útok skřetů" (after a win: "Spustit útok znovu", a replay). Idempotent."""
     return await mgr.async_siege_start()
+
+
+@websocket_api.websocket_command({vol.Required("type"): "homequest/here", **KID})
+@_handler()
+async def ws_here(mgr: HomeQuestManager, ident: Identity, connection: Any, msg: dict) -> Any:
+    """#240: the heartbeat of a child's panel (the child, or a child panel /homequest-<dítě>) while a joint action waits or runs: "at its phone"."""
+    return mgr.here(mgr.require_kid(ident))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "homequest/joint_start", vol.Required("action"): str, vol.Optional("kids"): [str], **KID})
+@_handler(admin_only=True)
+async def ws_joint_start(mgr: HomeQuestManager, ident: Identity, connection: Any, msg: dict) -> Any:
+    """#240: the parent's "Zatroubit na poplach" (Rodič → Přehled). kids = only these children (the others come in by the sign in Quest)."""
+    res = await mgr.async_joint_start(msg["action"], msg.get("kids"))
+    siege.refresh_kids(get_hub(mgr.hass), mgr.siege_for_game())
+    return res
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homequest/siege_away", vol.Required("away"): bool, **KID})
@@ -165,9 +182,20 @@ def async_register(hass: HomeAssistant) -> None:
         hass.async_create_task(mgr.async_siege_end(stage, won, kids))
 
     hub.on_finish = on_finish
+    phase = {"last": None}
+
+    def on_hub(kind: str, payload: dict) -> None:            # #240: the parent's card shows lobby / running: push the view when the phase changes
+        if kind != "session":
+            return
+        now = (payload.get("session") or {}).get("phase")
+        if now != phase["last"]:
+            phase["last"] = now
+            mgr.notify_view()
+
+    hub.add_listener(on_hub)
     for cmd in SCHEMAS:
         websocket_api.async_register_command(hass, _command(cmd))
-    for cmd in (ws_siege_subscribe, ws_scene_seen, ws_story_seen, ws_claim_siege, ws_siege_start, ws_siege_stop, ws_siege_away, ws_siege_replay):
+    for cmd in (ws_siege_subscribe, ws_scene_seen, ws_story_seen, ws_claim_siege, ws_siege_start, ws_siege_stop, ws_siege_away, ws_siege_replay, ws_here, ws_joint_start):
         websocket_api.async_register_command(hass, cmd)
     if mgr.env_test:                                     # "Vyhrát" exists only on TEST (the flag file is not in production)
         websocket_api.async_register_command(hass, ws_siege_win)

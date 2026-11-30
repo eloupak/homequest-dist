@@ -158,16 +158,18 @@ export function barGain(prev, now) {
  *  intro and of a stage), so a new stage or chapter gets its button by data only. A stage button appears once the stage is reached and the child
  *  has lived the scene: its gift is paid (kid.gifts, true on every device of the child) or, without a gift, the scene was seen on this device
  *  (seen = index of the last seen stage). The parent sees every reached one. */
-export function replayList({ story, done, gifts = [], seen = 0, isAdmin = false, scenes = [], trophies = [], siege = null }) {
+export function replayList({ story, done, gifts = [], seen = 0, isAdmin = false, scenes = [], trophies = [], siege = null, defaults = null }) {
   const out = [];
   if (!story || !story.intro) return out;
-  out.push({ kind: "intro", label: story.intro.replay_label || "Začátek příběhu" });
+  out.push({ kind: "intro", label: story.intro.replay_label || (defaults && defaults.intro_default) || "Začátek příběhu" });
   const stages = (story.fortress && story.fortress.stages) || [];
   stages.forEach((s, i) => {
     const playable = (s.scene && s.scene.length) || (s.announce && s.announce.length);
-    if (i < 1 || !s.replay_label || !playable || done < s.tasks) return;
+    // #153 (Kronika): with `defaults` a stage without replay_label gets a default name instead of being left out
+    const label = s.replay_label || (defaults && defaults.stage_default ? defaults.stage_default(i) : null);
+    if (i < 1 || !label || !playable || done < s.tasks) return;
     const lived = s.gives ? gifts.includes(s.id) : s.siege ? scenes.includes(s.id) : seen >= i;
-    if (isAdmin || lived) out.push({ kind: "stage", index: i, id: s.id, label: s.replay_label });
+    if (isAdmin || lived) out.push({ kind: "stage", index: i, id: s.id, label });
     // the end of a won siege (the castellan's thanks and the amulets to look at): once the child has its amulet
     const won = siege && siege.stage === s.id && siege.won_at;
     if (s.siege && s.siege.won_label && won && (isAdmin || trophies.some((t) => t.stage === s.id))) out.push({ kind: "siege-won", index: i, id: s.id, label: s.siege.won_label });

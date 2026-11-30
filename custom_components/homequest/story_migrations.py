@@ -430,6 +430,29 @@ def optional_tasks(text: str) -> tuple[str, int, list[str]]:
     return pre + add + text[cut:], len(missing), []
 
 
+# ---- v1.10 (#240): the castellan's last line of the siege scene tells the children to wait for the parent's alarm ----
+SIEGE_CALL_AFTER = "Vezměte zbraně a postavte se před bránu. Společně je zaženeme!"
+SIEGE_CALL = "Až zazní poplach, postavte se spolu před bránu."
+
+
+def siege_call(text: str) -> tuple[str, int, list[str]]:
+    """v1.10: in the stage fortress_2 a new paragraph SIEGE_CALL after the castellan's line SIEGE_CALL_AFTER (only the exact default line, a
+    text the family changed is left; an own paragraph in Rodič → Příběh stays, the new one is a paragraph of its own). Idempotent."""
+    if SIEGE_CALL in text:
+        return text, 0, []
+    m = re.search(r"^( *)- (?:\{ *)?id: *fortress_2\b", text, re.M)
+    if not m:
+        return text, 0, []
+    ind = len(m.group(1))
+    nxt = re.compile(r"^ {0,%d}(?:- |\S)" % ind, re.M).search(text, m.end())
+    end = nxt.start() if nxt else len(text)
+    line = re.compile(r'^( *)- "' + re.escape(SIEGE_CALL_AFTER) + r'"[ \t]*\n', re.M).search(text, m.start(), end)
+    if not line:
+        return text, 0, []
+    add = f'{line.group(1)}- "{SIEGE_CALL}"\n'
+    return text[: line.end()] + add + text[line.end():], 1, []
+
+
 STEPS: list[Step] = [
     Step("v1.7-cast-ids", "story.yaml", cast_ids),
     Step("v1.7-shop-off", "catalog.yaml", shop_off),
@@ -440,6 +463,7 @@ STEPS: list[Step] = [
     Step("v1.9-mikado", "catalog.yaml", mikado),
     Step("v1.9-fortress-4-threshold", "story.yaml", fortress4_threshold),
     Step("v1.9-optional-tasks", "catalog.yaml", optional_tasks),
+    Step("v1.10-siege-call", "story.yaml", siege_call),
 ]
 
 

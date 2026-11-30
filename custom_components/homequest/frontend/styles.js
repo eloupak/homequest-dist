@@ -1,5 +1,8 @@
 /* HomeQuest theme: dark fantasy parchment. Own backgrounds, independent of the HA theme. */
 
+/* #153: the art of the signpost (brief-030; frontend/img/, originals art/source/ui/ui_quest_*.png) */
+const IMG = (name) => new URL(`./img/${name}.webp`, import.meta.url).href;
+
 export const CSS = `
 :host {
   --bg: var(--hq-night, #1C1A2E);
@@ -238,6 +241,97 @@ select.field option:hover, select.field option:focus, select.field option:checke
 .opt:focus-visible { outline: 3px solid var(--gold-dark); outline-offset: 2px; }
 .opt[disabled] { opacity: 0.45; cursor: default; }
 
+/* ---- #153 Quest tab: the signpost (art of brief-030: meadow, round post in 3 slices, one arrow sign to the right, mirrored to the left;
+   the text is written by the code in MedievalSharp). --signw = the width of a sign; the post is .38 of it (as in the composite), the nails
+   of the sign (5.6 % from its blunt end) sit on the axis of the post. ---- */
+.signpost-screen { display: flex; flex-direction: column; gap: 12px; }
+.meadow { position: relative; border-radius: 16px; overflow: hidden; min-height: 440px; display: flex; align-items: flex-end; justify-content: center; padding: 20px 8px 0;
+  background: #8cc063 url("${IMG("quest_meadow")}") center 62% / cover no-repeat; }
+.signpost { --signw: min(calc(50% + 20px), 260px); --postw: calc(var(--signw) * .497); position: relative; width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 26px; padding: calc(var(--postw) * .6 + 10px) 0 calc(var(--postw) * .58 + 8px); }
+.signpost .post { position: absolute; left: 50%; top: 0; bottom: 0; width: var(--postw); transform: translateX(-50%); box-sizing: border-box;
+  padding: calc(var(--postw) * .6 - 1px) 0 calc(var(--postw) * .575 - 1px); background: url("${IMG("quest_post_shaft")}") 0 0 / 100% 100% no-repeat; background-origin: content-box; background-clip: content-box; }
+.signpost .post::before, .signpost .post::after { content: ""; position: absolute; left: 0; right: 0; background-repeat: no-repeat; background-size: 100% 100%; }
+.signpost .post::before { top: 0; aspect-ratio: 264 / 160; background-image: url("${IMG("quest_post_cap")}"); }
+.signpost .post::after { bottom: 0; aspect-ratio: 264 / 152; background-image: url("${IMG("quest_post_base")}"); }
+.sign { position: relative; z-index: 1; isolation: isolate; width: var(--signw); min-height: 76px; border: 0; background: transparent; color: #fbe9c6;
+  display: flex; align-items: center; justify-content: center; padding: 10px 14% 10px 12%; margin-left: calc(50% - var(--signw) * .056);
+  font-family: "MedievalSharp", "Alegreya SC", Georgia, serif; font-size: clamp(22px, 7vw, 30px); line-height: 1.05; letter-spacing: .02em; cursor: pointer;
+  text-shadow: 0 1px 0 rgba(40, 18, 4, .9), 0 0 6px rgba(40, 18, 4, .55); filter: drop-shadow(0 4px 3px rgba(0,0,0,.35)); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.sign::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("${IMG("quest_sign")}") center / 100% 100% no-repeat; }
+.sign.left { margin-left: auto; margin-right: calc(50% - var(--signw) * .056); padding: 10px 12% 10px 14%; }
+.sign.left::before { transform: scaleX(-1); }
+.sign .nail { display: none; }
+.sign:active { transform: translateY(2px); filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.sign:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.signpost-empty { text-align: center; }
+/* #153 UAT 2026-11-29: the Quest tab does not scroll on a phone held upright. main.fit (only the signpost on it) is the size container: the meadow
+   fills its height (cqh = main without its padding) and the signs take their width also from it: N signs of .29 w + gaps .1 w + the post's
+   ends .59 w, plus the meadow's 20 px and the signpost's 18 px (+ a few px). Not below 152 px (a sign 44 px high): on a very low screen main scrolls, nothing is
+   cut. Sideways (5 signs never fit) and Safari 15 (no cqh): as before. No % in --signw here: it sizes heights too (min-height, gap) and Safari
+   resolves a % there against the height of the signpost (auto) = the whole rule dropped, flat signs and the covered ones gone (UAT 2026-11-30);
+   the width half comes from cqw instead (the signpost = main's width less the meadow's 2 × 8 px, max 460 px). */
+@supports (height: 1cqh) { @media (orientation: portrait) {
+  main.fit { container-type: size; }
+  main.fit .meadow { min-height: 100cqh; }
+  main.fit .signpost { --signw: max(152px, min(calc(min(100cqw - 16px, 460px) * .5 + 20px), 260px, calc((100cqh - 44px) / (var(--signs) * .39 + .49)))); gap: calc(var(--signw) * .1); }
+  main.fit .sign { min-height: calc(var(--signw) * .29); padding-top: 0; padding-bottom: 0; font-size: clamp(16px, calc(var(--signw) * .115), 30px); }
+} }
+/* #153 addendum 1: each sign is tilted a little around its nail on the post (--tilt from lib/games_list.js GAMES, fixed). A place not
+   discovered yet: a cover over the plate (.lime, addendum 2), no text under it. A clean sign not playable yet (.waiting) shows a note on a
+   tap. The rain (.rain, views/signpost.js RAIN_MS) washes the cover of a newly opened place: .lime.washing runs down (uncovered from the top
+   by a mask, so the ragged clip-path of the stroke stays). */
+.sign { rotate: var(--tilt, 0deg); transform-origin: 5.6% 50%; }
+.sign.left { transform-origin: 94.4% 50%; }
+.sign.covered, .sign.waiting { cursor: default; }
+.sign.covered:active, .sign.waiting:active { transform: none; }
+/* Addendum 2: the cover is one stroke of whitewash (.lime, data-stroke 0-4 fixed by the position in GAMES), art of brief-033:
+   0 level, 1 slanted from the left, 2 from the right, 3 with a splash, 4 an unfinished end (a2). Cut from the canvas of the sign with the
+   box of quest_sign (the plate) and clipped by its alpha (tools/ui/quest_lime.py; UAT: the lime only on the board), so it sits 1:1 on it.
+   The text area is always covered; mirrored with the sign to the left. */
+.sign .lime { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: url("${IMG("quest_lime_1")}") center / 100% 100% no-repeat; }
+.sign .lime[data-stroke="1"] { background-image: url("${IMG("quest_lime_2")}"); }
+.sign .lime[data-stroke="2"] { background-image: url("${IMG("quest_lime_3")}"); }
+.sign .lime[data-stroke="3"] { background-image: url("${IMG("quest_lime_4")}"); }
+.sign .lime[data-stroke="4"] { background-image: url("${IMG("quest_lime_5")}"); }
+.sign.left .lime { transform: scaleX(-1); }
+.sign .lime.washing { animation: lime-wash 2600ms ease-in both; -webkit-mask-image: linear-gradient(transparent 0 33%, #000 40%); mask-image: linear-gradient(transparent 0 33%, #000 40%);
+  -webkit-mask-size: 100% 300%; mask-size: 100% 300%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+@keyframes lime-wash { 0% { -webkit-mask-position: 0 100%; mask-position: 0 100%; translate: 0 0; opacity: 1; } 70% { opacity: .9; }
+  100% { -webkit-mask-position: 0 0; mask-position: 0 0; translate: 0 45%; opacity: 0; } }
+.rain { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; background: rgba(40, 55, 80, .22); animation: rain-veil 3600ms linear both; }
+.rain i { position: absolute; top: -12%; width: 2px; height: 22px; border-radius: 1px; background: linear-gradient(rgba(220,235,255,0), rgba(220,235,255,.85));
+  animation: rain-drop 700ms linear infinite; }
+@keyframes rain-veil { 0% { opacity: 0; } 10% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rain-drop { from { top: -12%; } to { top: 108%; } }
+@media (prefers-reduced-motion: reduce) { .rain i { display: none; } .sign .lime.washing { animation: lime-fade 1200ms linear both; } }
+@keyframes lime-fade { to { opacity: 0; } }
+.sign-note-veil { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: rgba(0,0,0,.35); }
+.sign-note { max-width: 340px; margin: 0; padding: 16px 18px; border-radius: 14px; background: #f3e2c2; color: #3a1d0a; font-size: 18px; line-height: 1.35; text-align: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+@media (orientation: landscape) and (max-height: 500px) { .meadow { min-height: 0; padding-top: 6px; } .signpost { gap: 10px; } .sign { min-height: 64px; } }
+/* ---- #153 Kronika tab: the fortress, the chapter and the list of replays (newest on top) ---- */
+.chron-fort { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.chron-level { font-family: "Alegreya SC", Georgia, serif; font-size: 22px; font-weight: 700; }
+.chron-count { font-size: 14px; }
+.chron-list { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.chron-list h2 { margin: 4px 2px 2px; color: var(--gold); font-family: "Alegreya SC", Georgia, serif; }
+.chron-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 8px 10px 8px 14px; border: 0; border-radius: 14px; text-align: left;
+  background: var(--parch); color: var(--ink); font-size: 17px; font-weight: 700; box-shadow: 0 2px 0 var(--gold-dark); cursor: pointer; touch-action: manipulation; }
+.chron-item .rlabel { flex: 1; min-width: 0; }
+.chron-item .rplay { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 999px; background: var(--gold); color: var(--ink); font-size: 15px; }
+.chron-item:active { transform: translateY(1px); }
+.replay-x { position: fixed; z-index: 120; top: calc(max(env(safe-area-inset-top, 0px), var(--sat, 0px)) + 10px); right: calc(max(env(safe-area-inset-right, 0px), var(--sar, 0px)) + 10px);
+  width: 52px; height: 52px; border: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(28, 26, 46, .8); color: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,.4); touch-action: manipulation; }   /* the cross of a replay from Kronika (#153) */
+/* ---- #240 joint action: the children wait for the parent's alarm; the parent's card in Rodič ---- */
+.joint-wait { border: 3px solid var(--gold-dark); margin-bottom: 12px; }
+.joint-wait h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.joint-wait p { margin: 6px 0 0; line-height: 1.4; }
+.joint-wait .joint-mate { font-weight: 700; opacity: .75; }
+.joint-wait .joint-mate.here { opacity: 1; color: #2f6b2a; }
+.joint-check { margin: 8px 0; padding-left: 20px; line-height: 1.6; }
+.joint-kid ha-icon { flex: none; }
+.joint-on, .parent-ui .joint-on { color: #2f8a3a; font-weight: 700; opacity: 1; }
 /* ---- quest giver: Quest tab and intro (scene at the fortress) ---- */
 .giver { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .chapter p { margin: 8px 0 0; line-height: 1.4; }

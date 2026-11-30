@@ -6,6 +6,7 @@ import { bgUrl, castMember, fillText, giverVars, introPages, introVars, npcUrl, 
 import { coinGift, itemGift, rebuildScene } from "./transition.js";
 import { giftChooser, pickedAt } from "./gift_pick.js";
 import { pausableTimeout } from "../lib/upright.js";
+import { QUEST_TEXTS } from "../lib/cs.js";
 
 const reduced = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 export const WALK_MS = 1400;
@@ -69,9 +70,14 @@ export function sceneBox(ctx, sc, cls = "", opts = {}) {
   return box;
 }
 
+/** #153: the Kronika tab (the old Quest tab): the fortress now (picture, level, the bar to the next stage) with the text of the chapter (what the game
+ *  is about), then one long list of everything the child can replay (the intro, the reached stages, the end of the won siege), the newest on top.
+ *  Only what the child has seen (replayList). A replay from here has a cross that stops it (the app: _replayWrap). The way into the battle and the
+ *  hunt is on the Quest tab (the signpost, views/signpost.js, lib/games_list.js). */
 export function renderQuest(ctx) {
   const story = ctx.view.story;
-  const root = h("div", { class: "questscreen" });
+  const T = QUEST_TEXTS;
+  const root = h("div", { class: "questscreen chronicle", "data-id": "chronicle" });
   const ch = story ? story.chapters[0] : null;
   if (!story || !ch) {
     root.append(h("div", { class: "empty" }, "Příběh zatím není nastavený."));
@@ -81,34 +87,23 @@ export function renderQuest(ctx) {
   const sc = sceneOf(story, ch.id, done);
   sc.giver = null;                                   // no character on the fortress picture for now (the cast stays in the data)
   const box = sceneBox(ctx, sc, "tab");
+  const at = stageAt(story, done);
+  const items = replayList({ story, done, gifts: (ctx.kid && ctx.kid.gifts) || [], seen: Math.max(stageSeen(window.localStorage, ctx.kidId), serverSeen(ctx.kid).stage), isAdmin: ctx.isAdmin,
+    scenes: (ctx.kid && ctx.kid.scenes) || [], trophies: (ctx.kid && ctx.kid.trophies) || [], siege: ctx.view.siege, defaults: T }).filter((r) => r.kind !== "siege-battle").reverse();
+  const row = (r) => {
+    const play = r.kind === "intro" ? ["replay-intro", "mdi:book-open-page-variant", () => ctx.playIntro()]
+      : r.kind === "siege-won" ? ["replay-siege-won", "mdi:shield-star", () => ctx.playSiegeWon(story.fortress.stages[r.index])]
+      : ["replay-stage", "mdi:castle", () => ctx.playStage({ ...stageAt(story, story.fortress.stages[r.index].tasks), done })];
+    return h("button", { class: "chron-item", "data-act": play[0], "data-stage": r.id || null, onclick: play[2] },
+      icon(play[1], 26), h("span", { class: "rlabel" }, r.label), h("span", { class: "rplay" }, icon("mdi:play", 20), T.play));
+  };
   root.append(
     box,
-    huntButton(ctx),
+    at ? h("div", { class: "card chron-fort", "data-id": "chron-fort" }, h("div", { class: "chron-level" }, T.chronicle_level(at.index)), progressBar(at), h("div", { class: "muted chron-count" }, at.label)) : null,
     h("div", { class: "card chapter", "data-chapter": ch.id }, h("h2", {}, ch.title), ...ch.text.map((t) => h("p", {}, t))),
-    ...replayList({ story, done, gifts: (ctx.kid && ctx.kid.gifts) || [], seen: Math.max(stageSeen(window.localStorage, ctx.kidId), serverSeen(ctx.kid).stage), isAdmin: ctx.isAdmin,
-      scenes: (ctx.kid && ctx.kid.scenes) || [], trophies: (ctx.kid && ctx.kid.trophies) || [], siege: ctx.view.siege }).map((r) =>
-      r.kind === "intro"
-        ? h("button", { class: "btn gold block replay", "data-act": "replay-intro", onclick: () => ctx.playIntro() }, icon("mdi:replay", 24), r.label)
-        : r.kind === "siege-battle"
-          ? h("button", { class: "btn gold block replay", "data-act": "siege-battle", "data-stage": r.id, onclick: () => ctx.siegeBack() }, icon("mdi:sword-cross", 24), r.label)
-        : r.kind === "siege-won"
-          ? h("button", { class: "btn gold block replay", "data-act": "replay-siege-won", "data-stage": r.id, onclick: () => ctx.playSiegeWon(story.fortress.stages[r.index]) }, icon("mdi:shield-star", 24), r.label)
-          : h("button", { class: "btn gold block replay", "data-act": "replay-stage", "data-stage": r.id, onclick: () => ctx.playStage({ ...stageAt(story, story.fortress.stages[r.index].tasks), done }) }, icon("mdi:castle", 24), r.label))
+    h("div", { class: "chron-list", "data-id": "chron-list" }, h("h2", {}, T.chronicle_title), ...(items.length ? items.map(row) : [h("p", { class: "muted" }, T.chronicle_empty)]))
   );
-  // no separate "replay the rebuilding" button for the parent any more (#127): the stage buttons above play the same scene with the rebuilding
   return root;
-}
-
-/** #189: "Na lov" from the fortress stage of hunt.yaml entry.min_stage; without the bow it is locked and says where to get it. */
-export function huntButton(ctx) {
-  const hv = ctx.view.hunt, stage = (ctx.view.fortress && ctx.view.fortress.stage) || 0;
-  if (!hv || !ctx.kid || stage < hv.min_stage) return null;
-  const st = (hv.kids || {})[ctx.kidId] || { open: false, reason: "item" };
-  if (st.open) return h("button", { class: "btn gold block hunt-go", "data-act": "hunt", onclick: () => ctx.openHunt() }, icon("mdi:bow-arrow", 24), hv.label || "Na lov");
-  const text = hv.locked_item || "Na lov potřebuješ luk.";
-  return h("div", { class: "hunt-locked", "data-id": "hunt-locked" },
-    h("button", { class: "btn block hunt-go locked", "data-act": "hunt-locked", "aria-disabled": "true", onclick: () => ctx.toast(text, "info") }, icon("mdi:lock", 22), hv.label || "Na lov"),
-    h("p", { class: "muted" }, text));
 }
 
 export function progressBar(at) {
