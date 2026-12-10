@@ -171,19 +171,52 @@ def sell_hams(kd: dict, cfg: dict) -> dict:
     return {"sold": st["sell_hams"], "coins": st["sell_coins"], **ham_state(kd, cfg)}
 
 
-def reward_open(kd: dict, op: str, day: str, ground: str | None = None) -> bool:
-    """Hams are paid only for the first finished set of an operation per day, and (addendum 7, #189) of a hunting ground per day: a set of today
-    on the same ground closes it too (while every operation has its own ground today the two rules are the same; they differ only when hunt.yaml
-    has fewer grounds than operations). A set ended early with the cross counts like a finished one."""
-    return not any(x["day"] == day and (x["op"] == op or (ground and x.get("ground") == ground)) for x in kd["sets"])
+# ---- the daily hams of a hunting ground (#273): up to 3 rewarded rounds per ground a day, the grounds in rotation ------------------------
+def rounds_max(cfg: dict) -> int:
+    """#273: rewarded rounds per ground a day (hunt.yaml learning.reward.rounds_per_ground, default 3)."""
+    return max(1, int(cfg["learning"]["reward"].get("rounds_per_ground", 3)))
+
+
+def _ground_key(op: str, ground: str | None) -> str:
+    """The counter of a round: its hunting ground (#191), or the operation where hunt.yaml has no grounds."""
+    return f"g:{ground}" if ground else f"op:{op}"
+
+
+def rounds_today(kd: dict, op: str, day: str, ground: str | None, cfg: dict) -> int:
+    """#273: the rewarded rounds of today on this ground (0..rounds_max). A set recorded since #273 carries `rewarded`; a set of today recorded
+    before #273 has no such flag and stands for the old single "used today" mark = 1 round (migration: nothing is paid twice, nothing lost)."""
+    key = _ground_key(op, ground)
+    today = [x for x in kd["sets"] if x["day"] == day and _ground_key(x["op"], x.get("ground")) == key]
+    n = sum(1 for x in today if x.get("rewarded")) + (1 if any("rewarded" not in x for x in today) else 0)
+    return min(rounds_max(cfg), n)
+
+
+def ground_rounds(kd: dict, day: str, gid: dict[str, str | None], cfg: dict) -> dict[str, int]:
+    """{op: rewarded rounds today} for the operations of the Lov menu (gid = {op: today's ground id or None})."""
+    return {op: rounds_today(kd, op, day, g, cfg) for op, g in gid.items()}
+
+
+def entry_open(kd: dict, op: str, day: str, gid: dict[str, str | None], cfg: dict) -> bool:
+    """#273 rule 3: round n (n = 2, 3) on ground G only after every other ground of the menu has n-1 rounds; a ground with all its rounds waits
+    until every ground has them (then free play without hams, rule 5). Only one ground in the menu: no rotation."""
+    key = _ground_key(op, gid.get(op))
+    mine = rounds_today(kd, op, day, gid.get(op), cfg)
+    others = {_ground_key(o, g): (o, g) for o, g in gid.items() if _ground_key(o, g) != key}
+    return all(rounds_today(kd, o, day, g, cfg) >= mine for o, g in others.values())
+
+
+def reward_open(kd: dict, op: str, day: str, ground: str | None, cfg: dict) -> bool:
+    """#273: a round on this ground pays while it has fewer than rounds_max rewarded rounds today (the rotation is checked at the start of a
+    round, entry_open). A round ended early with the cross counts like a finished one (addendum 7, #189)."""
+    return rounds_today(kd, op, day, ground, cfg) < rounds_max(cfg)
 
 
 def reward(kd: dict, op: str, day: str, hits: int, cfg: dict, won: int | None = None, ground: str | None = None) -> dict:
-    """Finished set -> hams (1 per right answer, only if the day's reward of this operation is still open) into the child's stock. Since #226
+    """Finished set -> hams (1 per right answer, only while the ground still has a rewarded round today, #273) into the child's stock. Since #226
     the hams stay in the stock (they do not spoil) until the child sells them in the shop (sell_hams); `coins` is always 0. Returns what the child sees.
     won: the aiming hunt (#188): the hams of the animals hit instead of hits x hams_per_hit (the same daily rule)."""
     rc = cfg["learning"]["reward"]
-    eligible = reward_open(kd, op, day, ground)
+    eligible = reward_open(kd, op, day, ground, cfg)
     hams = (int(won) if won is not None else int(hits) * int(rc["hams_per_hit"])) if eligible else 0
     kd["hams"] = int(kd.get("hams", 0)) + hams
     return {"eligible": eligible, "hams": hams, "coins": 0, **ham_state(kd, cfg)}
@@ -410,11 +443,15 @@ class LearningHub:
         mode = mode or default_mode(self.cfg)
         if mode not in MODES or (mode == "aim" and not animals(self.cfg)):
             raise LearnError("invalid", f"unknown hunt mode '{mode}'")
+        day = self.today()
+        gm = self.grounds(day)
+        g = gm.get(op)
+        gid = {o: (gm.get(o) or {}).get("id") for o in self.cfg["learning"]["ops"]}
+        if not entry_open(_kid(self.data, kid), op, day, gid, self.cfg):            # #273 rule 3: the server decides, the menu only shows it
+            raise LearnError("hidden", "the game hid here: hunt on the other grounds first")
         for sid in [i for i, s in self.sets.items() if s.kid == kid]:      # one running set per child
             del self.sets[sid]
         self._n += 1
-        day = self.today()
-        g = self.grounds(day).get(op)
         s = LearnSet(f"s{self._n}-{int(self.now())}", kid, op, draw_problems(self.data, kid, op, self.cfg, self.rng), self.cfg, self.rng, day, mode, g)
         self.sets[s.id] = s
         return s
@@ -478,6 +515,7 @@ class LearningHub:
         gid = s.ground["id"] if s.ground else None
         out["reward"] = reward(kd, s.op, s.day, s.hits, self.cfg, s.won if s.mode == "aim" else None, gid)   # before the set is recorded: "first set of the day" looks at the earlier ones
         kd["sets"] = (kd["sets"] + [{"op": s.op, "day": s.day, "ts": int(self.now()), "hits": s.hits, "first_try": s.first_try, "size": s.size, "hams": out["reward"]["hams"],
+                                     "rewarded": bool(out["reward"]["eligible"]),                        # #273: counts as one of the day's rounds of the ground
                                      **({"mode": "aim", "won": s.won, "shots": dict(s.shots)} if s.mode == "aim" else {}),
                                      **({"ground": gid} if gid else {}), **({"quit": True} if s.quit else {})}])[-KEEP_SETS:]
         out["summary"] = s.summary()

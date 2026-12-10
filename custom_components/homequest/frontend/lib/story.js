@@ -51,11 +51,22 @@ export function castMember(story, id) {
   return (story && story.cast.find((c) => c.id === id)) || null;
 }
 
+/** #186: the story pictures have no revision in their names and HA serves them with a month of browser cache, so their URLs carry the
+ *  package version (`?v=`): a new picture of an upgrade shows at once. The app sets it from its own module URL (`?v=<version>-<start>`). */
+let storyQuery = "";
+export const versionOf = (moduleUrl) => {
+  try {
+    return (new URL(moduleUrl).searchParams.get("v") || "").replace(/-\d+$/, "");   // drop the HA start time: one download per version
+  } catch (e) {
+    return "";
+  }
+};
+export const setStoryVersion = (version) => { storyQuery = version ? `?v=${encodeURIComponent(version)}` : ""; };
 /** Picture files under assets/story/ (not in the art manifest: the set pipeline does not know them). */
-export const npcUrl = (assets, member) => `${assets}/story/npc_${member.art}.webp`;
-export const bgUrl = (assets, stageId) => `${assets}/story/bg_${stageId}.webp`;
+export const npcUrl = (assets, member) => `${assets}/story/npc_${member.art}.webp${storyQuery}`;
+export const bgUrl = (assets, stageId) => `${assets}/story/bg_${stageId}.webp${storyQuery}`;
 /** The Defender's amulet in a colour (#118): assets/story/<item>_<colour>.webp (tools/amulet_colors.py). */
-export const amuletUrl = (assets, item, color) => `${assets}/story/${item}_${color}.webp`;
+export const amuletUrl = (assets, item, color) => `${assets}/story/${item}_${color}.webp${storyQuery}`;
 
 /** Where the fortress is: the highest stage whose task count is reached, and the way to the next one. done = completed tasks of both children. */
 export function stageAt(story, done) {

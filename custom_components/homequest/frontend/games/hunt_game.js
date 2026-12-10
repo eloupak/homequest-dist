@@ -9,6 +9,7 @@ import { CSS } from "./styles.js";
 import { CSS_L } from "./styles_learning.js";
 import { mountHunt } from "./views/hunt.js";
 import { castMember, fillText, npcUrl, stageVars } from "../lib/story.js";
+import { HUNT_TEXTS } from "../lib/cs.js";
 
 export const OP_NAME = { add: "Sčítání", sub: "Odčítání", mul: "Násobení", div: "Dělení" };
 export const OP_SYMBOL = { add: "+", sub: "−", mul: "×", div: "÷" };
@@ -36,6 +37,12 @@ const HUNT_CSS = `
 .ht-res .big b { font-size: 42px; color: #e0b040; }
 .ht-res [data-id="res-reward"] b { color: #e0b040; font-size: 1.2em; }
 .ht-wrong .ov-row { padding: 2px 0; }
+.ht-notice { background: #f3ecd8; color: #2a2742; font-weight: 700; font-size: 18px; text-align: center; }
+/* addendum 1 (#273): the message floats over the menu (the grounds stay where they are); taps go through to the grounds */
+.ht-toast { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5;
+  width: min(92%, 480px); pointer-events: none; animation: ht-toast 3s ease forwards; }
+.ht-toast .card { margin: 0; box-shadow: 0 6px 18px #000a; }
+@keyframes ht-toast { 0% { opacity: 0; transform: translate(-50%, 10px); } 8% { opacity: 1; transform: translateX(-50%); } 88% { opacity: 1; } 100% { opacity: 0; } }
 `;
 
 /** opts: {hass, api, stage (the panel's art stage), view, kidId, onClose()}. Returns {close()}. */
@@ -59,7 +66,23 @@ export function openHuntGame(root, opts) {
     call: (type, data = {}) => api.call(type, { ...data, kid_id: kidId }).catch((e) => { throw { code: (e && e.code) || "error", message: (e && e.message) || String(e) }; }),
   };
   window.__hqHuntGame = ctx;                                         // the tests
-  let run = null, closed = false;
+  let run = null, closed = false, noticeEl = null, noticeTimer = 0;
+
+  /** addendum 1 (#273): the blocked-ground message as an overlay over the menu - gone after ~3 s or on a tap anywhere, a new one replaces it. */
+  function showNotice(text) {
+    hideNotice();
+    ctx.notice = text;
+    noticeEl = h("div", { class: "ht-toast", "data-id": "hidden-msg", role: "status" }, h("div", { class: "card ht-notice" }, text));
+    shadow.append(noticeEl);
+    noticeTimer = setTimeout(hideNotice, 3000);
+  }
+  function hideNotice() {
+    clearTimeout(noticeTimer);
+    if (noticeEl) noticeEl.remove();
+    noticeEl = null;
+    ctx.notice = "";
+  }
+  host.addEventListener("pointerdown", () => { if (noticeEl) hideNotice(); }, true);   // a tap anywhere (the click on another ground then shows its own)
 
   const vp = () => {                                                 // the visible viewport (iOS: the pad must not hide under the browser bars)
     const vv = window.visualViewport;
@@ -72,6 +95,7 @@ export function openHuntGame(root, opts) {
   function close() {
     if (closed) return;
     closed = true;
+    hideNotice();
     if (run) run.destroy();
     run = null;
     if (window.visualViewport) { window.visualViewport.removeEventListener("resize", vp); window.visualViewport.removeEventListener("scroll", vp); }
@@ -91,6 +115,13 @@ export function openHuntGame(root, opts) {
 
   function play(op) {
     if (!ctx.info) return;
+    const ki = (ctx.info.kids || {})[kidId] || {};
+    hideNotice();
+    if ((ki.blocked || {})[op]) {                                  // #273: round 2/3 only after the other grounds; the server checks it too
+      ctx.result = null;
+      render();
+      return showNotice(HUNT_TEXTS.hidden);
+    }
     ctx.result = null;
     body.classList.add("playing");
     run = mountHunt(ctx, body, {
@@ -100,7 +131,11 @@ export function openHuntGame(root, opts) {
         run = null;
         body.classList.remove("playing");
         ctx.result = res || null;
+        const hidden = !res && ctx.errorCode === "hidden";             // the menu was older than the server's count
+        if (hidden) ctx.error = "";
+        ctx.errorCode = "";
         await load();
+        if (hidden) showNotice(HUNT_TEXTS.hidden);
       },
     });
   }
@@ -125,17 +160,23 @@ export function openHuntGame(root, opts) {
       h("div", { class: "ht-bubble" }, giver ? h("div", { class: "who" }, fillText(giver.name, stageVars(view.catalog))) : null, h("p", { "data-id": "ask" }, entry.ask || "Kam dnes vyrazíme?"))));
     wrap.append(h("div", { class: "card" },
       h("p", { class: "ht-hams", "data-id": "hams" }, "V zásobě: ", h("b", {}, String(ki.balance || 0)), hamIcon(), ` Prodáš je v obchodě, ${ki.per_coin || info.reward.hams_per_coin} za zlaťák.`),   // #226: hams are kept and sold in the shop
-      h("p", { class: "muted", "data-id": "help" }, entry.help || "Vypočítej, kde je zvíře, jak daleko máš střílet a odkud fouká vítr. Když to zvládneš, zastihneš kořist nekrytou. Natáhni luk, počkej, zamiř a vystřel, než uteče! Lovit můžeš kolikrát chceš, ale z každého loviště dostaneš šunku jen jednou za den.")));
-    const open = ki.reward_open || {}, done = ki.done_today || {};
+      h("p", { class: "muted", "data-id": "help" }, entry.help || HUNT_TEXTS.help)));
+    const open = ki.reward_open || {}, rounds = ki.rounds || {}, max = info.rounds_max || 3;
     const gr = info.grounds || {};
     wrap.append(h("div", { class: "ops" }, info.ops.map((op) => h("button", { class: gr[op] ? "op ground" : "op", "data-op": op, "data-ground": gr[op] ? gr[op].id : null,
-      style: groundStyle(gr[op]), onclick: () => play(op) },
+      "data-blocked": (ki.blocked || {})[op] ? "" : null, style: groundStyle(gr[op]), onclick: () => play(op) },
       gr[op] ? h("span", { class: "gname" }, gr[op].name) : null,
       h("span", { class: "sym" }, OP_SYMBOL[op]), gr[op] ? null : h("span", { class: "nm" }, OP_NAME[op]),   // a ground: just its name and the sign
-      done[op] ? h("i", { class: "done", "data-id": `done-${op}`, title: "dnes splněno" }, "✓") : null,
-      open[op] === false ? h("small", { class: "muted", "data-id": `noham-${op}` }, "dnes už bez šunky") : null))));
+      ticks(op, rounds[op] || 0, max),
+      open[op] === false ? h("small", { class: "muted", "data-id": `noham-${op}` }, HUNT_TEXTS.no_ham) : null))));
     if (ctx.error) wrap.append(h("div", { class: "card", "data-id": "error" }, ctx.error));
     return wrap;
+  }
+
+  /** #273: the day's rewarded rounds of a ground, ticks stacked top-down (grey = still to earn, green = earned). */
+  function ticks(op, n, max) {
+    return h("i", { class: "ticks", "data-id": `ticks-${op}`, "data-n": String(n), title: HUNT_TEXTS.ticks(n, max), "aria-label": HUNT_TEXTS.ticks(n, max) },
+      Array.from({ length: max }, (_, i) => h("span", { class: i < n ? "tick on" : "tick" }, "✓")));
   }
 
   /** #191: the ground's picture behind its button (a CSS background: a missing file just leaves the colour). */
@@ -163,7 +204,7 @@ export function openHuntGame(root, opts) {
         s.shots ? h("p", { "data-id": "res-shots" }, `Zásahy ${s.shots.hit}/${s.shots.hit + s.shots.miss}`) : null,
         h("p", { "data-id": "res-reward" }, r.eligible
           ? ["Získáno: ", h("b", { "data-id": "res-hams" }, String(won || 0)), hamIcon(), ` (celkem ${r.balance}`, hamIcon(), ")"]
-          : ["Tohle kolo bylo bez šunky (dnes už jednou). Celkem ", String(r.balance), hamIcon()])),   // #226: the stock, sold in the shop
+          : [HUNT_TEXTS.res_no_ham, String(r.balance), hamIcon()])),   // #226: the stock, sold in the shop
       s.wrong.length ? h("div", { class: "card ht-wrong", "data-id": "res-wrong" }, h("p", {}, "Tohle si ještě procvič:"),
         s.wrong.map((w) => h("div", { class: "ov-row" }, h("b", {}, `${w.text} = ${w.answer}`)))) : h("div", { class: "card" }, "Bez jediné chyby!"),
       h("div", { class: "row", style: { justifyContent: "center" } },

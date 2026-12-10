@@ -130,8 +130,9 @@ class HomeQuestManager:
             rep = {}
         if rep.get("first_start"):
             _LOGGER.warning("HomeQuest first start: %s copied from the package to %s", ", ".join(rep["first_start"]), self.data_dir)
-        if rep.get("assets_added") or rep.get("art_promoted"):
-            _LOGGER.info("HomeQuest package: %d asset files added, art items updated: %s", rep["assets_added"], ", ".join(rep["art_promoted"]) or "none")
+        if rep.get("assets_added") or rep.get("assets_updated") or rep.get("art_promoted"):
+            _LOGGER.info("HomeQuest package: %d asset files added, updated: %s, art items updated: %s", rep["assets_added"],
+                         ", ".join(rep.get("assets_updated") or []) or "none", ", ".join(rep["art_promoted"]) or "none")
         if not await self.async_load_catalog():
             return False
         self.env_test = await self.hass.async_add_executor_job((self.data_dir / TEST_ENV_FLAG).is_file)

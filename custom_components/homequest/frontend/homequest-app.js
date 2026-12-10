@@ -28,10 +28,11 @@ import { compatInfo, compatLines } from "./lib/compat.js";
 import { REPORT_REPO, reportUrl } from "./lib/report.js";
 import { reportFacts } from "./views/parent.js";
 import { UPRIGHT_CSS, uprightGuard } from "./lib/upright.js";
-import { barGain, introSeen, markIntroSeen, markStageSeen, serverSeen, shouldAutoIntro, stageAt, stageSeen, stageToCelebrate } from "./lib/story.js";
+import { barGain, introSeen, markIntroSeen, markStageSeen, serverSeen, setStoryVersion, shouldAutoIntro, stageAt, stageSeen, stageToCelebrate, versionOf } from "./lib/story.js";
 
 const ASSETS = "/homequest_assets";
 const BASE = new URL(".", import.meta.url).href; // .../homequest_static/
+setStoryVersion(versionOf(import.meta.url));   // #186: story pictures per package version
 const EXPRESSION_MS = 4000;
 const LS = "homequest.ui";
 

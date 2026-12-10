@@ -137,3 +137,12 @@ export const QUEST_TEXTS = {
   stage_default: (n) => `Přestavba tvrze ${n}`,
   intro_default: "Začátek příběhu",
 };
+
+/** #273: texts of the hunt (Lov) menu and result; one place, ready for the translations of #161. */
+export const HUNT_TEXTS = {
+  hidden: "Zvěř se tu schovala. Zkus to zatím na jiném lovišti.",                                  // round 2/3 before a round on every other ground
+  no_ham: "dnes už bez šunky",                                                                    // the ground has all its rounds today
+  ticks: (n, max) => `Šunky dnes ${n}/${max}`,
+  res_no_ham: "Tohle kolo bylo bez šunky (dnes už třikrát). Celkem ",
+  help: "Vypočítej, kde je zvíře, jak daleko máš střílet a odkud fouká vítr. Když to zvládneš, zastihneš kořist nekrytou. Natáhni luk, počkej, zamiř a vystřel, než uteče! Lovit můžeš kolikrát chceš. Z každého loviště dostaneš šunku až třikrát za den, ale mezitím musíš navštívit ostatní loviště.",
+};

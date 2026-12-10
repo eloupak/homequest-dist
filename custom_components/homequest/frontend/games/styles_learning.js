@@ -12,6 +12,11 @@ export const CSS_L = `
 .op.ground { justify-content: flex-start; padding: 10px 6px 26px; }
 .op.ground > * { position: relative; }
 .op.ground > .done { position: absolute; }
+.op .ticks { position: absolute; top: 6px; right: 8px; display: flex; flex-direction: column; gap: 1px; font-style: normal; font-size: 18px; line-height: 1;   /* #273: the day's rounds of a ground */
+  text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 6px #000a; }
+.op .ticks .tick { color: #a7a3b8; }
+.op .ticks .tick.on { color: #7be07b; }
+.op.ground > .ticks { position: absolute; }
 .op.ground > small { position: absolute; left: 4px; right: 4px; bottom: 6px; }
 .op .gname { font-size: 20px; color: #fff; text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 8px #000c; }   /* readable over a bright sky */
 .op.ground .sym { font-size: 26px; text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 8px #000c; }

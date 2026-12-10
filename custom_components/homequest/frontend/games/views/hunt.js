@@ -107,7 +107,7 @@ export function mountHunt(ctx, host, { kid, op, info, onFinish, mode }) {
 
   async function loop() {
     let start;
-    try { start = await ctx.call("learn_start", { kid_id: kid.id, op, mode: aimMode ? "aim" : "auto" }); } catch (e) { ctx.error = e.message || String(e); return onFinish(null); }
+    try { start = await ctx.call("learn_start", { kid_id: kid.id, op, mode: aimMode ? "aim" : "auto" }); } catch (e) { ctx.error = e.message || String(e); ctx.errorCode = e.code || ""; return onFinish(null); }
     setId = start.set_id;
     if (dead) return;                                                 // the cross before the set started: nothing to end
     if (aimMode) return aimLoop(start, setId);

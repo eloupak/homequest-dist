@@ -32,10 +32,11 @@ function siegeStage(story) {
 }
 
 /** #153 addendum 1: the gate's sign. Below the stage with the siege: mud {mud: true, left: tasks to go}; from that stage until the child can
- *  go back into the battle: clean, a tap shows a note (the parent sounds the alarm); the parent's own panel: no gate (as before). */
+ *  go back into the battle: clean, a tap shows a note (the parent sounds the alarm). #272: the parent looking at a child sees the same sign
+ *  as the child (it used to be missing); the parent still never goes into the battle (GAMES: the gate's run does nothing for the parent). */
 export function gateState(view, kid, kidId, isAdmin) {
-  if (isAdmin || !kid || !view || !view.story) return null;
-  if (gateOpen(view, kid, kidId, isAdmin)) return { open: true };
+  if (!kid || !view || !view.story) return null;
+  if (gateOpen(view, kid, kidId, false)) return { open: true };
   const st = siegeStage(view.story), done = (view.fortress && view.fortress.done) || 0;
   if (!st) return null;
   if (done < st.tasks) return { mud: true, left: st.tasks - done };
@@ -66,7 +67,7 @@ function noteText(text, vars) {
  * {mud, left?} not discovered yet (the text is not drawn at all), {note, vars} clean but not playable yet (a tap shows the note), null = no
  * sign. A future place has no id, no text and no game: always mud (adding a game = one of them gets its id, text and state). */
 export const GAMES = [
-  { id: "gate", text: "sign_gate", act: "siege-battle", tilt: -5, state: (ctx) => gateState(ctx.view, ctx.kid, ctx.kidId, ctx.isAdmin), run: (ctx) => ctx.siegeBack() },
+  { id: "gate", text: "sign_gate", act: "siege-battle", tilt: -5, state: (ctx) => gateState(ctx.view, ctx.kid, ctx.kidId, ctx.isAdmin), run: (ctx) => (ctx.isAdmin ? null : ctx.siegeBack()) },
   { id: "hunt", text: "sign_hunt", act: "hunt", tilt: 6, state: (ctx) => huntState(ctx.view, ctx.kid, ctx.kidId), run: (ctx) => ctx.openHunt() },
   { tilt: -3, state: () => ({ mud: true }) },
   { tilt: 8, state: () => ({ mud: true }) },

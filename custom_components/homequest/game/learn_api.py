@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .learning import LearnError, LearningHub, _kid, animals, default_mode, done_today, ham_state, overview, public, public_ground, reward_open, sell_min_stage
+from .learning import (LearnError, LearningHub, _kid, animals, default_mode, done_today, entry_open, ground_rounds, ham_state, overview, public, public_ground,
+                       reward_open, rounds_max, sell_min_stage)
 
 
 def _kid_ids(kids: dict, msg: dict, as_kid: str | None = None) -> str:
@@ -38,8 +39,11 @@ def handle(hub: LearningHub, cmd: str, msg: dict, kids: dict, as_kid: str | None
         return {"ops": cfg["learning"]["ops"], "set_size": cfg["learning"]["set_size"], "scene": cfg["scene"], "daily": cfg["learning"]["daily"],
                 "day": day, "reward": cfg["learning"]["reward"], "mode": default_mode(cfg), "animals": animals(cfg), "aim": cfg.get("aim") or {},
                 "entry": cfg.get("entry") or {}, "grounds": {op: public_ground(g) for op, g in gm.items()},
+                "rounds_max": rounds_max(cfg),                                 # #273: the ticks on a ground button
                 "kids": {k: {"done_today": done_today(hub.data, k, day, cfg), **ham_state(_kid(hub.data, k), cfg),
-                             "reward_open": {op: reward_open(_kid(hub.data, k), op, day, gid[op]) for op in cfg["learning"]["ops"]},
+                             "reward_open": {op: reward_open(_kid(hub.data, k), op, day, gid[op], cfg) for op in cfg["learning"]["ops"]},
+                             "rounds": ground_rounds(_kid(hub.data, k), day, gid, cfg),
+                             "blocked": {op: not entry_open(_kid(hub.data, k), op, day, gid, cfg) for op in cfg["learning"]["ops"]},
                              **({"open": bool(entry[k][0]), "locked": entry[k][1]} if entry and k in entry else {})} for k in shown if k in kids}}
     if cmd == "start":
         kid = _kid_ids(kids, msg, as_kid)
@@ -47,7 +51,7 @@ def handle(hub: LearningHub, cmd: str, msg: dict, kids: dict, as_kid: str | None
             raise LearnError("locked", (entry.get(kid) or (False, "the hunt is closed"))[1] or "the hunt is closed")
         s = hub.start(kid, msg.get("op"), msg.get("mode"))
         kd = _kid(hub.data, s.kid)
-        return {"set_id": s.id, "op": s.op, "size": s.size, "mode": s.mode, "problem": public(s.current), "hits": 0, "reward_open": reward_open(kd, s.op, s.day, s.ground["id"] if s.ground else None),
+        return {"set_id": s.id, "op": s.op, "size": s.size, "mode": s.mode, "problem": public(s.current), "hits": 0, "reward_open": reward_open(kd, s.op, s.day, s.ground["id"] if s.ground else None, cfg),
                 "ground": public_ground(s.ground), **ham_state(kd, cfg)}
     if cmd == "answer":
         _own_set(hub, msg, as_kid)

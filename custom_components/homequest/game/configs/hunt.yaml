@@ -33,6 +33,7 @@ learning:
     hams_per_hit: 1                         # a ham for every right answer (the set always has set_size problems, a wrong one counts)
     hams_per_coin: 25                       # #226: the shop buys hams in whole lots of this many (25 hams = 1 coin, 60 -> 50 sold for 2, 10 stay)
     sell_min_stage: 3                       # #226: the ham shows in the shop from this fortress stage on (and from hams_per_coin hams)
+    rounds_per_ground: 3                    # #273: rewarded rounds per hunting ground a day; round 2 and 3 only after a round on every other ground
 
 # who may go hunting (#189): the fortress stage reached (the index in story.yaml fortress.stages) and an item the child owns (it need not be worn)
 entry:
@@ -44,7 +45,7 @@ entry:
   # after a finished round back to the choice
   giver: hunter
   ask: Kam dnes vyrazíme?
-  help: Vypočítej, kde je zvíře, jak daleko máš střílet a odkud fouká vítr. Když to zvládneš, zastihneš kořist nekrytou. Natáhni luk, počkej, zamiř a vystřel, než uteče! Lovit můžeš kolikrát chceš, ale z každého loviště dostaneš šunku jen jednou za den.
+  help: Vypočítej, kde je zvíře, jak daleko máš střílet a odkud fouká vítr. Když to zvládneš, zastihneš kořist nekrytou. Natáhni luk, počkej, zamiř a vystřel, než uteče! Lovit můžeš kolikrát chceš. Z každého loviště dostaneš šunku až třikrát za den, ale mezitím musíš navštívit ostatní loviště.
   other: Jiné loviště
 
 # the animals (#188 addendum 3): one is drawn at random after every right answer (weight = how often); hams = the reward for a hit (the daily rule
