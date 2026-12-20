@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.discovery import async_load_platform
 
-from . import sound_lab, websocket, websocket_games, websocket_learning, websocket_siege
+from . import sound_lab, websocket, websocket_games, websocket_learning, websocket_siege, websocket_watch
 from .const import ASSETS_URL, DEV_PANELS_FLAG, DOMAIN, STATIC_URL, VERSION
 from .logic import HomeQuestError
 from .store import HomeQuestManager
@@ -124,6 +124,7 @@ async def _async_start(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     websocket.async_register(hass)
     websocket_siege.async_register(hass)          # the siege of the fortress (#118): the children's game, everywhere
+    websocket_watch.async_register(hass)          # Hlídka na hradbách (#362): the children's game from stage 4, everywhere
     _register_services(hass, mgr)
 
     frontend_dir = Path(__file__).parent / "frontend"

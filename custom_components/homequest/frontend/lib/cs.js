@@ -129,6 +129,7 @@ export const QUEST_TEXTS = {
   mud_left: ({ left }) => `Ještě ${left} ${tasksWord(left)}.`,                                     // ... when the place opens with the fortress (N from the data)
   locked_gate_wait: "K bráně vyrazíš, až kastelán zatroubí na poplach.",                           // the gate is clean (100), the battle not open yet
   locked_hunt: "Lovec {lovec} čeká, až budeš mít luk. Koupíš ho v obchodě.",                       // {lovec} = the story variable (view.hunt.hunter)
+  sign_walls: "Na hradby",                                                                          // #350: the watch on the walls (stage 4)
   chronicle_title: "Kronika",
   chronicle_level: (n) => `Tvrz · úroveň ${n}`,
   chronicle_empty: "Zatím tu nic není.",
@@ -145,4 +146,31 @@ export const HUNT_TEXTS = {
   ticks: (n, max) => `Šunky dnes ${n}/${max}`,
   res_no_ham: "Tohle kolo bylo bez šunky (dnes už třikrát). Celkem ",
   help: "Vypočítej, kde je zvíře, jak daleko máš střílet a odkud fouká vítr. Když to zvládneš, zastihneš kořist nekrytou. Natáhni luk, počkej, zamiř a vystřel, než uteče! Lovit můžeš kolikrát chceš. Z každého loviště dostaneš šunku až třikrát za den, ale mezitím musíš navštívit ostatní loviště.",
+};
+
+/** #344: Rodič -> Nastavení -> Počasí ve hře (the fortress follows the weather outside). */
+export const WEATHER_TEXTS = {
+  title: "Počasí ve hře",
+  intro: "Tvrz se mění podle počasí venku: v mrazu nebo když sněží je zasněžená, padá sníh nebo déšť, v mlze je šedivo.",
+  enabled: "Počasí ve hře",
+  entity: "Odkud brát počasí",
+  auto: "Automaticky",
+  none: "Home Assistant nemá žádnou entitu počasí, hra je bez počasí.",
+  now: "Teď ve hře",
+  reading: (state, temp) => `Venku: ${WEATHER_STATES[state] || state}${temp != null ? `, ${temp} °C` : ""}`,
+  test: "Vyzkoušet",
+  test_hint: "Na hodinu ukáže vybrané počasí všem dětem, pak se samo vrátí ke skutečnému.",
+  test_until: (hhmm) => `Zkušební počasí do ${hhmm}`,
+  saved: "Uloženo.",
+  ground: "Sníh kolem tvrze",
+  ground_hint: "Zasněženo nebo Bez sněhu platí, dokud to nezměníš. Mění jen obrázek tvrze, padající sníh a déšť dál podle počasí.",
+};
+/** Addendum 1 (#344): the persistent snowy picture, independent of the weather outside. */
+export const WEATHER_GROUNDS = { auto: "Automaticky", snow: "Zasněženo", none: "Bez sněhu" };
+export const WEATHER_KINDS = { real: "Skutečné", clear: "Jasno", snowy: "Sněží", rainy: "Prší", fog: "Mlha" };
+export const WEATHER_NOW = { snow: "padá sníh", rain: "prší", fog: "mlha" };
+export const WEATHER_STATES = {
+  "clear-night": "jasná noc", cloudy: "zataženo", exceptional: "výjimečné počasí", fog: "mlha", hail: "kroupy", lightning: "bouřka",
+  "lightning-rainy": "bouřka s deštěm", partlycloudy: "polojasno", pouring: "liják", rainy: "déšť", snowy: "sněžení", "snowy-rainy": "déšť se sněhem",
+  sunny: "slunečno", windy: "větrno", "windy-variant": "větrno a oblačno", unavailable: "nedostupné", unknown: "neznámé",
 };

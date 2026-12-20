@@ -25,6 +25,21 @@ export const JOINT_TEXTS = {
     running: { lobby: "Děti se chystají v přípravě na obranu.", running: "Bitva běží.", none: "Útok běží. Děti jdou do přípravy na obranu." },
     away: "přidá se cedulí v Questu",
   },
+  rebuild: {                                         // #350: the rebuilding of stage 4 waits for the parent (addendum 2: no presence on the parent's card)
+    kid_title: "Tvrz je připravená na přestavbu!",
+    kid_text: "Počkej na parťáka a na rodiče. Zatím můžeš plnit úkoly a nakupovat.",
+    kid_here: (name) => `${name} je u telefonu ✓`,
+    kid_missing: (name) => `${name} ještě není u telefonu.`,
+    kid_icon: "mdi:hammer-wrench",
+    parent_title: "Přestavba tvrze čeká",
+    parent_text: "Spusťte, až budou děti u telefonu.",
+    checklist: [],
+    start: "Spustit přestavbu",
+    start_icon: "mdi:hammer-wrench",
+    started: "Přestavba začíná!",
+    no_presence: true,
+    running: { none: "" },
+  },
 };
 
 const T = (a) => JOINT_TEXTS[a.kind] || JOINT_TEXTS.siege;
@@ -35,7 +50,7 @@ export function kidWaitingCard(action, kidId) {
   const t = T(action);
   const others = action.kids.filter((k) => k.id !== kidId);
   return h("div", { class: "card joint-wait", "data-id": "joint-wait", "data-action": action.id },
-    h("h2", {}, icon("mdi:bullhorn", 26), " ", t.kid_title),
+    h("h2", {}, icon(t.kid_icon || "mdi:bullhorn", 26), " ", t.kid_title),
     h("p", {}, t.kid_text),
     ...others.map((k) => h("p", { class: `joint-mate${k.present ? " here" : ""}`, "data-kid": k.id, "data-present": String(k.present) }, k.present ? t.kid_here(k.name) : t.kid_missing(k.name))));
 }
@@ -47,6 +62,12 @@ export function parentJointCard(ctx, action, pConfirm) {
     icon(k.present ? "mdi:cellphone-check" : "mdi:cellphone-off", 22),
     h("div", { class: "grow" }, h("div", { class: "p-title" }, k.name)),
     h("div", { class: `p-muted${k.present ? " joint-on" : ""}` }, action.state === "running" && k.away ? t.away : k.present ? t.present : t.absent)));
+  if (t.no_presence) {                               // #350 add. 2: the parent has the children by him; one button, always on, for everybody
+    const go = async () => { if (await ctx.act("joint_start", { action: action.id })) ctx.toast(t.started); };
+    return h("div", { class: "p-section joint-card", "data-id": "joint", "data-action": action.id, "data-state": action.state },
+      h("h3", {}, t.parent_title), h("div", { class: "p-card" }, h("p", {}, t.parent_text),
+        h("button", { class: "p-btn primary block", "data-act": "joint-start", "data-action": action.id, onclick: go }, icon(t.start_icon, 22), t.start)));
+  }
   const start = async () => {
     const here = action.kids.filter((k) => k.present);
     const missing = action.kids.filter((k) => !k.present);

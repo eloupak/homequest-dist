@@ -14,6 +14,7 @@ import { heroSpec } from "../../views/common.js";
 import { findEntry, hasPose } from "../../lib/layers.js";
 import { poseWeights } from "../lib/heropose.js";
 import { bgUrl } from "../../lib/story.js";
+import { ctxWeather, snowChain, weatherLayer } from "../../lib/weather.js";
 import { Sim, generate, timelineCheck, waveInfo } from "../lib/timeline2.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -65,7 +66,7 @@ export function mountDefendGate2(ctx, host) {
     ctx.winTest ? h("button", { class: "btn g2-win", "data-act": "win-test", onclick: (e) => { e.currentTarget.disabled = true; ctx.winTest(); } }, "Vyhrát") : null);   // TEST only
   const waveAnn = h("div", { class: "g2-ann", "data-id": "wave-ann" });
   const fort = fortressEl(ctx, () => measure());
-  const scene = h("div", { class: "g2-scene" }, h("div", { class: "g2-hills" }), fort, h("div", { class: "g2-ground" }));
+  const scene = h("div", { class: "g2-scene" }, h("div", { class: "g2-hills" }), fort, h("div", { class: "g2-ground" }), weatherLayer(h, ctxWeather(ctx)));   // #344
   const dbg = h("div", { class: "g2-dbg", "data-id": "dbg" });
   const over = h("div", { class: "over" });
   const btnSwing = h("button", { class: "g2-btn swing", "data-act": "swing", "aria-label": "Švih" }, h("span", {}, "Švih"));
@@ -333,12 +334,12 @@ export function fortFit(w, h, ground, iw, ih, [fmin, fmax]) {
 }
 
 /** fortress_1 -> fortress_wide_1 (the wide picture of a stage for the game). */
-export const wideBg = (id) => { const m = /^(.*)_(\d+)$/.exec(id); return m ? `${m[1]}_wide_${m[2]}` : `${id}_wide`; };
+export const wideBg = (id) => { const m = /^(.*)_(\d+)(_snow)?$/.exec(id); return m ? `${m[1]}_wide_${m[2]}${m[3] || ""}` : `${id}_wide`; };   // fortress_1_snow -> fortress_wide_1_snow (#344)
 
 /** The pictures to try for the fortress, best first: for the current stage (ctx.fortressBg = stage ids, the wanted one first) its wide picture
  *  (the art manifest, else assets/story), then the Quest picture; a missing one falls back to the previous stage. [{bg, src, foot}] */
 export function fortressCandidates(ctx) {
-  const chain = ctx.fortressBg && ctx.fortressBg.length ? ctx.fortressBg : ["fortress_1", "fortress_0"];
+  const chain = snowChain(ctx.fortressBg && ctx.fortressBg.length ? ctx.fortressBg : ["fortress_1", "fortress_0"], ctxWeather(ctx).snow);   // #344
   const assets = ctx.assets || "/homequest_assets";
   const ix = ctx.stage && ctx.stage.ix;
   const out = [];

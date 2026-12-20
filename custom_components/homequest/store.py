@@ -9,7 +9,7 @@ import logging
 import time
 from collections.abc import Callable
 from contextvars import ContextVar
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
-from . import access, art, bootstrap, joint, logic, setup, story_migrations, story_texts, story_vars, todo_items, upgrade
+from . import access, art, bootstrap, joint, logic, setup, story_migrations, story_texts, story_vars, todo_items, upgrade, weather
 from .catalog import catalog_for_client, parse_catalog, preview_items, with_kids, with_previews
 from .const import (
     UPDATE_URL,
@@ -101,6 +101,10 @@ class HomeQuestManager:
         self._drafts_mtime: float | None = None      # catalog.drafts.yaml (test instance only)
         self._art_polled = False
         self._unsub_workday: Callable[[], None] | None = None
+        self._unsub_weather: Callable[[], None] | None = None      # #344: the weather entity the fortress follows
+        self._unsub_weather_end: Callable[[], None] | None = None  # #344: the end of the parent's 1-hour test weather
+        self._weather_snow = False                                   # #344: the last snowy answer (hysteresis around 0 °C)
+        self._weather_last: dict[str, Any] | None = None
         self.env_test = False                       # the flag file <data>/env_test exists (the test instance)
         self.env_clean = False                      # the flag file <data>/env_clean exists (a trial install): only the CLEAN badge
         self._workday_warned = False
@@ -188,6 +192,14 @@ class HomeQuestManager:
             self.hass, self._midnight, hour=0, minute=0, second=5
         )
         self._unsub_workday = async_track_state_change_event(self.hass, [WORKDAY_SENSOR], self._workday_changed)
+        self._track_weather()
+        if self.hass.state is not CoreState.running:                   # #344: the weather entity may load after HomeQuest: follow it again then
+            @callback
+            def _weather_started(_event: Any) -> None:
+                self._track_weather()
+                self._notify()
+
+            self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _weather_started)
         await self.hass.async_add_executor_job(self._art_poll, False)
         self._unsub_art = async_track_time_interval(self.hass, self._art_tick, timedelta(seconds=30))
         self._setup_update_check(has_data)
@@ -320,7 +332,7 @@ class HomeQuestManager:
         if self._unsub_workday:
             self._unsub_workday()
             self._unsub_workday = None
-        for name in ("_unsub_update", "_unsub_gh", "_unsub_restart"):
+        for name in ("_unsub_update", "_unsub_gh", "_unsub_restart", "_unsub_weather", "_unsub_weather_end"):
             if getattr(self, name, None):
                 getattr(self, name)()
                 setattr(self, name, None)
@@ -562,6 +574,80 @@ class HomeQuestManager:
     async def async_set_notify_targets(self, targets: Any) -> dict[str, Any]:
         return await self._mutate(lambda ts: logic.set_notify_targets(self.state, targets))
 
+    # ---- #344: the fortress follows the weather (rules in weather.py)
+
+    def _weather_entities(self) -> list[str]:
+        return sorted(s.entity_id for s in self.hass.states.async_all("weather"))
+
+    def _weather_entity(self) -> str | None:
+        return weather.pick_entity(weather.settings(self.state)["entity"], self._weather_entities())
+
+    def weather_now(self) -> dict[str, Any]:
+        """What every panel shows now (view["weather"]); keeps the snowy answer for the hysteresis of the real weather."""
+        cfg = weather.settings(self.state)
+        entity = self._weather_entity() if cfg["enabled"] else None
+        st = self.hass.states.get(entity) if entity else None
+        cond = st.state if st is not None else None
+        temp = st.attributes.get("temperature") if st is not None else None
+        out = weather.decide(cfg, entity, cond, temp, self._weather_snow, dt_util.now())
+        if weather.follows_real_snow(cfg, out):
+            self._weather_snow = out["snow"]
+        return out
+
+    def _weather_settings_view(self) -> dict[str, Any]:
+        cfg = weather.settings(self.state)
+        ents = self._weather_entities()
+        names = {e: (self.hass.states.get(e).attributes.get("friendly_name") or e) for e in ents}
+        used = weather.pick_entity(cfg["entity"], ents)
+        st = self.hass.states.get(used) if used else None
+        trial = weather.trial_active(cfg, dt_util.now())
+        return {"enabled": cfg["enabled"], "entity": cfg["entity"], "used": used, "ground": cfg["ground"], "entities": [{"id": e, "name": names[e]} for e in ents],
+                "override": cfg["override"] if trial else None, "until": cfg["until"] if trial else None,
+                "reading": {"state": st.state, "temperature": st.attributes.get("temperature")} if st is not None else None,
+                "now": weather.decide(cfg, used, st.state if st else None, st.attributes.get("temperature") if st else None, self._weather_snow, dt_util.now())}
+
+    @callback
+    def _track_weather(self) -> None:
+        """Follow the entity in use (a change of the answer reaches the panels at once) and the end of a test weather."""
+        for name in ("_unsub_weather", "_unsub_weather_end"):
+            if getattr(self, name, None):
+                getattr(self, name)()
+                setattr(self, name, None)
+        self._weather_last = self.weather_now()
+        entity = self._weather_entity()
+        if entity:
+            self._unsub_weather = async_track_state_change_event(self.hass, [entity], self._weather_changed)
+        cfg = weather.settings(self.state)
+        if weather.trial_active(cfg, dt_util.now()):
+            from homeassistant.helpers.event import async_track_point_in_time
+
+            self._unsub_weather_end = async_track_point_in_time(self.hass, self._weather_trial_end, datetime.fromisoformat(cfg["until"]) + timedelta(seconds=1))
+
+    @callback
+    def _weather_changed(self, _event: Any) -> None:
+        now = self.weather_now()
+        if now != self._weather_last:
+            self._weather_last = now
+            self._notify()
+
+    @callback
+    def _weather_trial_end(self, _now: Any) -> None:
+        self._unsub_weather_end = None
+        self._weather_last = self.weather_now()
+        self._notify()
+
+    async def async_set_weather(self, enabled: Any = None, entity: Any = None, override: Any = None, auto_entity: Any = None,
+                                ground: Any = None) -> dict[str, Any]:
+        def fn(_ts: str) -> dict[str, Any]:
+            try:
+                return weather.set_weather(self.state, enabled, entity, override, dt_util.now(), clear_entity=bool(auto_entity), ground=ground)
+            except ValueError as err:
+                raise logic.HomeQuestError(ERR_INVALID_PARAMS, str(err)) from err
+
+        res = await self._mutate(fn)
+        self._track_weather()
+        return res
+
     async def async_set_story_vars(self, values: Any) -> dict[str, Any]:
         return await self._mutate(lambda ts: logic.set_story_vars(self.state, values))
 
@@ -792,7 +878,9 @@ class HomeQuestManager:
             "fortress": {"done": max(0, fortress_done(self.state) - ((self.story or {}).get("fortress") or {}).get("baseline", 0)),
                          "stage": logic.fortress_stage(self.state, self.story)},       # the index of the reached stage: shop items with min_stage (#187)
             "siege": logic.siege_info(self.state, self.story),
+            "rebuild": logic.rebuild_info(self.state, self.story),             # #350: a joint stage waits for the parent's start
             "joint": self.joint_view(),                                          # #240: joint actions (the siege waits for the parent's alarm)
+            "weather": self.weather_now(),                                       # #344: snowy fortress, falling snow / rain / fog
             "hunt": self._hunt_view(list(out)),
             "pin": {"enabled": bool(self.state.get("parent_pin"))} if ident.is_admin else None,
             "kids": out,
@@ -826,6 +914,7 @@ class HomeQuestManager:
             "story_texts": {"own": len(own), "stale": sum(1 for p in story_texts.settings_view(self.story, own) if p["stale"]), "orphans": len(story_texts.orphans(self.story, own))},
             "notify_targets": list(self.state.get("notify_targets") or []),
             "ha_task_reward": todo_items.ha_reward(self.state),                 # v1.8 (#166): a task added in a child's HA list
+            "weather": self._weather_settings_view(),                           # #344
             "story_vars": {
                 "values": self.story_values(),
                 "defaults": story_defaults,
@@ -1026,6 +1115,7 @@ class HomeQuestManager:
             marks = {k: (id(v["history"][-1]) if v["history"] else None) for k, v in self.state.get("kids", {}).items()}
             result = fn(ts)  # raises HomeQuestError before anything is saved
             due = logic.siege_notify_due(self.state, getattr(self, "story", None), ts)     # #240: the parents once, when the siege starts to wait for them
+            due_rebuild = logic.rebuild_notify_due(self.state, getattr(self, "story", None), ts)   # #350: once, when the rebuilding starts to wait
             via = VIA.get()
             if via:                                      # traceability: what a child panel on the parent's phone did is marked in the history
                 for k, v in self.state.get("kids", {}).items():
@@ -1038,6 +1128,8 @@ class HomeQuestManager:
         self._notify()
         if due:
             self._send_joint_notification("siege", due)
+        if due_rebuild:
+            self._send_joint_notification("rebuild", due_rebuild)
         return result
 
     async def _midnight(self, _now: Any) -> None:
@@ -1248,6 +1340,26 @@ class HomeQuestManager:
     async def async_claim_gift(self, kid_id: str, stage_id: str, pick: str | None = None) -> dict[str, Any]:
         return await self._mutate(lambda ts: logic.claim_stage_gift(self.state, self.story, kid_id, stage_id, ts, self.catalog, pick))
 
+    async def async_game_finished(self, game: str, status: str, kid_ids: list[str], reward: dict[str, Any] | None = None,
+                                  note: str = "") -> dict[str, Any]:
+        """#350 add. 3: a game of the minigame engine ended (GameHub.on_finish): the children's first finished game (game_scenes);
+        #362: and the reward of the game (configs/<game>.yaml reward, logic.game_reward; none today)."""
+        day = dt_util.now().date().isoformat()
+
+        def run(ts: str) -> dict[str, Any]:
+            return {"recorded": logic.record_game_finished(self.state, game, status, kid_ids, ts),
+                    "paid": logic.game_reward(self.state, game, reward, status, kid_ids, day, ts, note)}
+
+        return await self._mutate(run)
+
+    def watch_for_game(self) -> dict[str, Any] | None:
+        """#362: Hlídka na hradbách the children can join: {game, kids, looks} from the stage whose sign "Na hradby" opens (logic.walls_open:
+        stage 4 reached and, for a joint stage, its rebuilding started), else None. The kids are those with a hero."""
+        if not logic.walls_open(self.state, self.story):
+            return None
+        kids = [k for k in self.catalog["kids"] if (self.state.get("kids", {}).get(k) or {}).get("hero")]
+        return {"game": "wall_watch", "kids": kids, "looks": logic.siege_looks(self.state, kids)}
+
     # ------------------------------------------------------------ siege ----
 
     def siege_for_game(self) -> dict[str, Any] | None:
@@ -1274,7 +1386,8 @@ class HomeQuestManager:
         """The joint actions that wait for a parent or run (joint.py): for the parent's card and the children's "we are waiting"."""
         kids = [{"id": k, "name": self._kid_name(k)} for k in self.catalog["kids"] if (self.state.get("kids", {}).get(k) or {}).get("hero")]
         present = self.presence.present([k["id"] for k in kids])
-        return joint.actions(joint.siege_action(logic.siege_info(self.state, self.story), kids, present, self._game_phase()))
+        return joint.actions(joint.rebuild_action(logic.rebuild_info(self.state, self.story), kids, present),   # #350: the rebuilding first
+                             joint.siege_action(logic.siege_info(self.state, self.story), kids, present, self._game_phase()))
 
     def notify_view(self) -> None:
         """Push the view again (the phase of a game changed, a child came to / left its phone)."""
@@ -1307,6 +1420,8 @@ class HomeQuestManager:
 
     async def async_joint_start(self, action_id: str, kids: list[str] | None) -> dict[str, Any]:
         """The parent's button of a joint action (#240). The siege: siege_start; `kids` = start only for these children (the others come later)."""
+        if action_id.startswith("rebuild:"):                       # #350: the rebuilding of a joint stage (for everybody: a late child plays it later)
+            return await self._mutate(lambda ts: logic.rebuild_start(self.state, self.story, ts))
         if not action_id.startswith("siege:"):
             raise HomeQuestError(ERR_NOT_FOUND, f"no joint action '{action_id}'")
         return await self._mutate(lambda ts: logic.siege_start_for(self.state, self.story, kids, ts))

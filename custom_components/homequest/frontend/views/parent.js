@@ -440,6 +440,7 @@ function settingsTab(ctx) {
 
 /* Nastavení: "Nastavení hry" first (addendum 1); its own rows lead to Zlaťáky, Schvalování úkolů, Prázdniny, Reset hrdiny (addendum 2). */
 const SETTINGS_ROWS = [["game", "Nastavení hry", "mdi:cog-outline"], ["history", "Historie", "mdi:history"], ["notify", "Notifikace", "mdi:bell-outline"],
+  ["weather", "Počasí ve hře", "mdi:weather-snowy"],                       // #344 (UAT 2026-12-15: the section existed only in settings.js)
   ["story", "Příběh (místa a jména)", "mdi:book-open-variant"], ["guide", "Průvodce nastavením", "mdi:map-marker-path"]];
 export const GAME_ROWS = [["coins", "Zlaťáky", "mdi:plus-minus"], ["approvals", "Schvalování úkolů", "mdi:check-decagram-outline"],
   ["holidays", "Prázdniny", "mdi:beach"], ["reset", "Reset hrdiny", "mdi:account-reactivate-outline"],
@@ -581,13 +582,13 @@ function subScreen(ctx, pv) {
   if (pv.name === "approvals") return approvalsScreen(ctx);
   if (pv.name === "reset") return resetScreen(ctx);
   if (pv.name === "ha") return haTasksScreen(ctx);
-  const titles = { holidays: "Prázdniny", notify: "Notifikace", story: "Příběh", guide: "Průvodce nastavením" };
+  const titles = { holidays: "Prázdniny", notify: "Notifikace", weather: "Počasí ve hře", story: "Příběh", guide: "Průvodce nastavením" };
   const root = h("div", { "data-screen": pv.name }, backBar(ctx, titles[pv.name] || "", pv.from));
   const wrap = h("div", { class: "p-legacy" });            // the cards of v1.5/v1.6 (settings.js, setup.js) inside the sober frame
   if (pv.name === "holidays") wrap.append(h("p", { class: "p-muted", "data-id": "holidays-hint" }, "Během prázdnin se úkoly chovají jako ve volné dny."), holidaysCard(ctx));
   else if (pv.name === "guide") wrap.append(renderSetup(ctx));
   else {
-    const want = { notify: ["settings-notify"], story: ["settings-story"] }[pv.name] || [];
+    const want = { notify: ["settings-notify"], weather: ["settings-weather"], story: ["settings-story"] }[pv.name] || [];
     for (const sec of settingsSections(ctx)) if (want.includes(sec.dataset.id)) wrap.append(sec);
     if (!wrap.childNodes.length) wrap.append(card(h("div", { class: "p-muted" }, "Zatím tu nic není.")));
   }

@@ -16,6 +16,8 @@
 import { h } from "../lib/dom.js";
 import { QUEST_TEXTS } from "../lib/cs.js";
 import { availableGames, signsToWash } from "../lib/games_list.js";
+import { ctxWeather } from "../lib/weather.js";
+import { knownChain, resolveChain } from "../lib/bgload.js";
 
 export const RAIN_MS = 3600;
 export const STROKES = 5;
@@ -53,6 +55,25 @@ function drops(elapsed) {
   return out;
 }
 
+/** #401 addendum 1: the layers of the Quest tab that have a snowy twin (frontend/img/<layer>_snow.webp, art by the artist). With snow (the rule of
+ *  #344, ctxWeather) each layer switches to its twin only once the twin has loaded (lib/bgload.js): a twin not taken / missing keeps the summer
+ *  layer, no flash of an empty post or board. The texts and the lime covers stay as they are. */
+export const SNOW_LAYERS = ["quest_meadow", "quest_post_cap", "quest_post_shaft", "quest_post_base", "quest_sign"];
+const snowUrl = (layer) => new URL(`../img/${layer}_snow.webp`, import.meta.url).href;
+
+/** Preload the snowy twins (the panel calls it when the view arrives, so the tab switches at once). */
+export function preloadSignpost(ctx) {
+  if (ctxWeather(ctx).snow) for (const l of SNOW_LAYERS) resolveChain([snowUrl(l)]);
+}
+
+/** The layers to show snowy now (only twins known to load); not known yet = summer now, a re-render once they are. */
+export function snowLayers(ctx) {
+  if (!ctxWeather(ctx).snow) return [];
+  const open = SNOW_LAYERS.filter((l) => knownChain([snowUrl(l)]) === undefined);
+  if (open.length && ctx.rerender) Promise.all(open.map((l) => resolveChain([snowUrl(l)]))).then((r) => { if (r.some(Boolean)) ctx.rerender(); });
+  return SNOW_LAYERS.filter((l) => knownChain([snowUrl(l)]));
+}
+
 export function renderSignpost(ctx, texts = QUEST_TEXTS) {
   const all = availableGames(ctx, undefined, texts);
   const rain = rainNow(ctx, all);
@@ -80,7 +101,8 @@ export function renderSignpost(ctx, texts = QUEST_TEXTS) {
     return h("button", { class: cls, "data-act": g.act, "data-game": g.id, "data-side": side, "data-slot": String(i), style, onclick: () => g.run(ctx) }, ...kids);
   });
   const close = () => { ctx.ui.signNote = null; ctx.rerender(); };
-  return h("div", { class: "signpost-screen", "data-id": "signpost" },
+  const snow = snowLayers(ctx);
+  return h("div", { class: ["signpost-screen", ...snow.map((l) => `snow-${l}`)].join(" "), "data-id": "signpost", "data-snow": snow.join(" ") || null },
     h("div", { class: "meadow", "aria-label": texts.signpost_label },
       rain ? h("div", { class: "rain", "data-id": "rain", "aria-hidden": "true", style: `animation-delay:${-elapsed}ms` }, ...drops(elapsed)) : null,
       h("div", { class: "signpost", style: `--signs:${Math.max(signs.length, 1)}` }, h("div", { class: "post", "aria-hidden": "true" }), ...signs)),

@@ -15,6 +15,8 @@ MAX_CAST = 30
 MAX_STAGES = 12
 MAX_GIFT_COINS = 100
 SIEGE_GAMES = ("defend_gate_v2",)
+GAME_SCENE_GAMES = ("wall_watch",)            # #350 add. 3: games whose first finished round can play a scene (game_scenes.after_first_game)
+MAX_GAME_SCENES = 12
 AMULET_COLORS = ("blue", "red", "green", "purple")
 # where the giver stands in the scene (a % of the scene picture: x = centre of the feet, y = feet line, h = figure height)
 DEFAULT_POS = {"x": 50.0, "y": 80.0, "h": 34.0}
@@ -76,6 +78,26 @@ def _speech(value: Any, where: str, cast_ids: set[str], errors: list[str]) -> di
     if gid and gid not in cast_ids:
         errors.append(f"{where}.giver: '{gid}' is not in the cast")
     return {"giver": gid, "text": _paragraphs(value.get("text"), f"{where}.text", errors)}
+
+
+def _scene_parts(value: Any, where: str, cast_ids: set[str], errors: list[str]) -> list[dict[str, Any]]:
+    """A scene: [{giver, text, hurry}] - the characters speak in turn (#350 add. 3: the game scenes; the stages keep their own loop)."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not value:
+        errors.append(f"{where}: a list of {{giver, text}} (who speaks, in turn)")
+        return []
+    out = []
+    for j, part in enumerate(value):
+        w = f"{where}[{j}]"
+        if not isinstance(part, dict):
+            errors.append(f"{w}: must be a mapping (giver, text)")
+            continue
+        gid = _id(part.get("giver"), f"{w}.giver", errors)
+        if gid and gid not in cast_ids:
+            errors.append(f"{w}.giver: '{gid}' is not in the cast")
+        out.append({"giver": gid, "text": _paragraphs(part.get("text"), f"{w}.text", errors), "hurry": 0})
+    return out
 
 
 def _siege(value: Any, where: str, cast_ids: set[str], errors: list[str]) -> dict[str, Any] | None:
@@ -253,6 +275,8 @@ def parse_story(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
             "replay_label": str(s.get("replay_label") or "").strip()[:60],  # the button in the Quest tab that plays the scene again (empty: no button)
             "done_label": str(s.get("done_label") or "").strip()[:40],     # the last button of the scene (empty: "Do toho!")
             "siege": _siege(s.get("siege"), f"fortress.stages[{i}].siege", cast_ids, errors) if s.get("siege") is not None else None,
+            "joint": s.get("joint") is True,                               # #350: the rebuilding waits for the parent's "Spustit přestavbu" (joint action)
+            "then_game": _id(s.get("then_game"), f"fortress.stages[{i}].then_game", errors) if s.get("then_game") else "",   # #350 add. 2: a joint game right after the scene (none yet)
             "background": str(s.get("background") or sid).strip(),        # picture: assets/story/bg_<background>.webp
             "giver_pos": _pos(s.get("giver_pos"), f"fortress.stages[{i}].giver_pos", errors),
         })
@@ -313,6 +337,43 @@ def parse_story(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
             "giver_pos": _pos(ch["giver_pos"], f"chapters[{i}].giver_pos", errors) if ch.get("giver_pos") is not None else None,
             "text": _paragraphs(ch.get("text"), f"chapters[{i}].text", errors),
         })
+    # ---- #350 add. 3: scenes after the first finished game X (game_scenes: [{id, after_first_game, scene, gives, replay_label}])
+    game_scenes: list[dict[str, Any]] = []
+    graw = raw.get("game_scenes", [])
+    if graw is None:
+        graw = []
+    if not isinstance(graw, list):
+        errors.append("game_scenes: must be a list")
+        graw = []
+    if len(graw) > MAX_GAME_SCENES:
+        errors.append(f"game_scenes: at most {MAX_GAME_SCENES}")
+    gs_ids: set[str] = set()
+    for i, gs in enumerate(graw):
+        where = f"game_scenes[{i}]"
+        if not isinstance(gs, dict):
+            errors.append(f"{where}: must be a mapping (id, after_first_game, scene, gives)")
+            continue
+        gid = _id(gs.get("id"), f"{where}.id", errors)
+        if gid in gs_ids or gid in stage_ids:
+            errors.append(f"{where}: duplicate id '{gid}' (also against the stage ids: the gift is kept under it)")
+        gs_ids.add(gid)
+        game = gs.get("after_first_game")
+        if game not in GAME_SCENE_GAMES:
+            errors.append(f"{where}.after_first_game: one of {', '.join(GAME_SCENE_GAMES)}")
+        parts = _scene_parts(gs.get("scene"), f"{where}.scene", cast_ids, errors)
+        if not parts:
+            errors.append(f"{where}.scene: a list of {{giver, text}} (who speaks, in turn)")
+        gives = None
+        if gs.get("gives") is not None:
+            g = gs["gives"] if isinstance(gs["gives"], dict) else {}
+            coins = g.get("coins")
+            if isinstance(coins, bool) or not isinstance(coins, int) or not 1 <= coins <= MAX_GIFT_COINS:
+                errors.append(f"{where}.gives.coins: a whole number 1-{MAX_GIFT_COINS} (coins every child gets once)")
+            else:
+                gives = {"coins": coins, "item": None, "note": str(g.get("note") or "Dar").strip()[:60]}
+        game_scenes.append({"id": gid, "after_first_game": game, "scene": parts, "gives": gives,
+                            "replay_label": str(gs.get("replay_label") or "").strip()[:60], "done_label": str(gs.get("done_label") or "").strip()[:40]})
+
     for c in cast:
         for g in c["gives"]:
             if g not in seen:
@@ -324,4 +385,5 @@ def parse_story(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
         errors.append("vars: must be a mapping (obec, obec_2, ...)")
         return None, errors
     svars = story_vars.clean(raw.get("vars"))
-    return {"cast": cast, "fortress": {"stages": stages, "baseline": baseline}, "intro": intro, "chapters": chapters, "vars": svars}, []
+    return {"cast": cast, "fortress": {"stages": stages, "baseline": baseline}, "intro": intro, "chapters": chapters, "vars": svars,
+            "game_scenes": game_scenes}, []

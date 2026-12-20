@@ -234,6 +234,10 @@ ws_delete_template = _admin_cmd("delete_template", {vol.Required("template_id"):
 ws_set_notify_targets = _admin_cmd("set_notify_targets", {vol.Required("targets"): [str]}, "async_set_notify_targets", "targets")
 ws_set_ha_reward = _admin_cmd("set_ha_reward", {vol.Required("reward"): int}, "async_set_ha_reward", "reward")
 ws_set_story_vars = _admin_cmd("set_story_vars", {vol.Required("vars"): {str: str}}, "async_set_story_vars", "vars")
+ws_set_weather = _admin_cmd("set_weather", {vol.Optional("enabled"): bool, vol.Optional("entity"): str, vol.Optional("override"): vol.In(["real", "clear", "snowy", "rainy", "fog"]),
+                                         vol.Optional("auto_entity"): bool,      # #344: the fortress follows the weather
+                                         vol.Optional("ground"): vol.In(["auto", "snow", "none"])},   # addendum 1: Sníh kolem tvrze
+                            "async_set_weather", "enabled", "entity", "override", "auto_entity", "ground")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homequest/notify_services", vol.Optional("panel_kid"): str})
@@ -334,6 +338,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_set_notify_targets,
         ws_set_ha_reward,
         ws_set_story_vars,
+        ws_set_weather,
         ws_notify_services,
         ws_setup_kid,
         ws_setup_remove_kid,

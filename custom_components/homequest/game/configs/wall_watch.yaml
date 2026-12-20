@@ -1,0 +1,201 @@
+# Hlídka na hradbách (wall watch, #348 PoC, #362 the game for the children). Side view, landscape only. #362 (owner 2026-12-15): the gate with
+# its low gate tower on the LEFT (gate_x), the tall round tower on the right (tower_x), as in the picture bg_fortress_wide_4; a low wall
+# between them (#348 addendum 1: short ladders, a climb of about 1-2 s, no moat). Goblins run on dry ground from both edges, put up a ladder,
+# climb and run along the top towards the gate player (to the left). One player always stands on the gate.
+# Tuning knobs (#362: only after the owner plays it with the children): lives, run_speed, top_speed, build_ms, climb_ms, hit_ms, reach,
+# swing_cd_ms, shoot_cd_ms, single_pm, rounds[].count / gap_ms / jitter_ms, levels.*.speed_pm / tol_deg10, reward.*; the look:
+# art.hero / goblin / ladder (sizes), art.view_top / view_bottom (what stays visible), gate_stop, ladder_min; addendum 1: big.*, thrower.*,
+# art.arrow / trail / outline / shadow / front; addendum 2: gate_reach, climb_in, arc, art.aim, art.carry_legs, art.arrow_w; addendum 4:
+# arc_tol_pm, arrow_ms / arrow_len, nock_dx, single_swap; addendum 6: swap.*; addendum 9: rounds[].thrower / big, swap.jump_*, art.arrow_head /
+# arrow_edge / head_* / fletch_* / trail_alpha; addendum 10: bow_poses.*
+# Whole numbers: time in ms, distance in units (x -1000..1000, y up from the ground), speeds in units per second, multipliers in permille.
+game: wall_watch
+engine: ww
+title: Hlídka na hradbách
+lanes_max: 2
+countdown_ms: 3000
+step_ms: 50
+grace_ms: 250
+lives: 5                # addendum 1 (as Obrana brány): the lives of EACH hero, not shown; a goblin that gets past costs the gate player one,
+                        # none left = that hero's game ends (the other one plays on alone on the gate), everybody out = lost
+wall_h: 220             # the top of the (low) wall
+gate_top: 291           # #362: the heroes' feet as in the artist's picture: on the top of the low gate tower (left) ...
+tower_top: 536          # ... and of the tall round tower (right); measured on bg_wall_watch_wide_1 (1.15 px of the picture per unit);
+                        # addendum 1: behind the merlons (art.front), the feet in the middle of the stone band under them
+hero_y: 102             # the shooter's bow above its feet (addendum 4: 102 = the bow hand of aim0_drawn, boy 103 / girl 101; before 70) ...
+nock_dx: 83             # ... and this far towards the goblins (aim0_drawn: boy 86 / girl 81; the aim line and the arrow start there);
+                        # addendum 10: hero_y / nock_dx only without bow_poses
+bow_poses:              # addendum 10 (owner 2026-12-19): the bow follows the aim as in Lov - its poses aim0 / aim25 / aim50 (the drawn ones),
+                        # the nearest to the aim's angle on the screen, the bow turned a little more (tilt); aiming DOWN (Lov has no such
+                        # poses) aim0 with the bow turned down in the fist, at most down_max. The aim line and the arrow start at the bow of
+                        # the pose (grip + nock along the bow's direction), on the server too
+  nock: 21              # from the grip along the bow's direction (units at the hero's scale: 21 = the 40 units across of addendum 4)
+  tilt: 12              # the bow turns at most this much (deg) from a pose's own angle ...
+  down_max: 45          # ... and below the level pose at most this much (aiming steeper down: the bow stays at -45, the arrow flies the aim)
+  poses:                # grip = the bow fist in units from the feet (towards the goblins, up), the mean of boy and girl (manifest grip.point)
+    aim0: {angle: 0, grip: [43, 102]}
+    aim25: {angle: 25, grip: [39, 114]}
+    aim50: {angle: 50, grip: [33, 117]}
+goblin_h: 90            # the arrow aims at the middle of a goblin
+tower_x: 860            # #362: the tall round tower on the right
+gate_x: -860            # #362: the gate with the low gate tower on the left
+edge_x: 1250            # goblins appear here (both sides)
+ladder_min: -440        # #362: right of the gate tower of the picture (its wall face is at about -545) and of the goblins' stop
+ladder_max: 620
+run_speed: 280          # on the ground
+top_speed: 230          # on the top of the wall towards the gate
+build_ms: 1100          # putting up the ladder
+climb_ms: 1400          # the climb (addendum 1: about 1-2 s)
+gate_stop: 405          # a goblin on the wall reaches the face of the gate tower this far before the gate player (#362: below him) ...
+climb_in: 90            # ... addendum 2 (owner 2026-12-18): climbs it up to gate_top (as fast as on its ladder), this much nearer ...
+gate_reach: 120         # ... and walks on its top (top_speed) up to this far before the gate player; from gate_top and wall_h, so a raised hero
+                        # still gets them
+hit_ms: 1500            # ... there it gets past after this long unless knocked off with Švih
+reach: 480              # Švih reaches this far from the gate player along the wall (more than gate_stop)
+swing_cd_ms: 450
+shoot_cd_ms: 420
+arc: 60                 # addendum 2: the arrow flies an arc: this many units lower after 1000 units of its way (growing with its square;
+                        # 0 = straight); the aim line shows the same arc and the server hits along it. Addendum 4: 30 -> 60, plainly visible
+arc_tol_pm: 500         # addendum 4: the hit forgives this much (permille) of the arc's drop more (aiming straight at a far goblin hits);
+                        # add. 13 (owner 2026-12-20, nearly every arrow hit): 600 -> 500 (with tol_deg10 35 a straight aim at the farthest
+                        # goblin still hits, >= 0.5 degrees to spare; 300 made it miss)
+arrow_ms: 1000          # addendum 5: the arrow flies arrow_len units in this long (add. 4: 480, before 320): about a second, the eye follows
+arrow_len: 1800         # it; the hit is decided when it leaves, the goblin falls when the arrow gets to it (the server's `land`) and walks
+                        # on until then on the phone (the arrow's end bends to it)
+single_swap: true       # addendum 4 (owner 2026-12-18, to see it on TEST): one player swaps too - every other round on the tower (nobody on
+                        # the gate then: a goblin that gets past costs no life); false = he always stands on the gate
+swap_ms: 1800           # between rounds the heroes swap places: this long when the swap knobs are missing, and the slide when one goes out
+swap:                   # addendum 6 (owner 2026-12-19): the swap as a real move via the towers (x/y in scene units, measured on
+                        # the old bg_wall_watch_wide_1, 1536x1024: 1.68 units per px across, 0.87 up). Addendum 9 (owner 2026-12-19): at the GATE
+                        # the hero jumps (no disappearing there): gate -> tower = a run on the gate tower's top to its edge, a short jump
+                        # down onto the wall walk, the run, into the round tower; tower -> gate the same way backwards (the jump goes UP)
+  run_speed: 318        # the run (on the gate tower's top and on the wall walk), units per second (3x slower than the addendum 4 slide)
+  jump_from_x: -600     # addendum 9: the jump leaves the gate tower's top here (its merlons end at about -555) ...
+  jump_to_x: -470       # ... and lands on the wall walk here (behind its merlons) ...
+  jump_ms: 550          # ... in this long ...
+  jump_h: 60            # ... on an arc this much higher than the straight line between them (as the big goblin's jump)
+  stairs_ms: 2000       # into the round tower at its edge, the stairs inside ...
+  rise_ms: 500          # ... and up behind its merlons (below tower_clip_y nothing shows). Total ~7.7 s; the next round starts after it
+  depth: 170            # how far down the hero goes into the round tower (more than his height: he is gone)
+  tower_edge_x: 682     # the round tower's left edge (px 1192 of the old picture, 1654 of the wide one): nothing of a running hero shows past it
+  hide_dx: 70           # the run ends / starts this far inside the round tower (his whole body behind the edge)
+  tower_clip_y: 552     # the top of the round tower's ring (px 192)
+  hop: 14               # the small hops while running (no walk cycle): this high ...
+  hop_len: 120          # ... one every this many units
+single_pm: 600          # one player: 60 % of the goblins
+rounds:
+  # addendum 7 (owner 2026-12-19): six rounds, the new goblins one by one: 1-2 only the ladder goblins, 3-4 + the thrower, 5-6 + the
+  # big one too. Addendum 9 (owner 2026-12-19): the game about 2x longer with more goblins: about twice the ordinary ones (two players;
+  # one player gets single_pm of them) in LONGER rounds - the gaps stay about as before (gentler at the end than add. 7's 1800), so the
+  # density a ~9-year-old meets stays; thrower / big = how many of them in that round (else their `count`), from their from_round on.
+  - {start_ms: 1500, count: 10, gap_ms: 2600, jitter_ms: 500}
+  - {start_ms: 1200, count: 11, gap_ms: 2500, jitter_ms: 500}
+  - {start_ms: 1200, count: 12, gap_ms: 2400, jitter_ms: 450}
+  - {start_ms: 1200, count: 14, gap_ms: 2300, jitter_ms: 450, thrower: 1}
+  - {start_ms: 1200, count: 15, gap_ms: 2200, jitter_ms: 400, thrower: 1, big: 1}
+  - {start_ms: 1200, count: 16, gap_ms: 2100, jitter_ms: 400, thrower: 2, big: 2}
+# #362 addendum 1 (owner 2026-12-17): two new goblins, no new pictures. from_round = the first round with it (1 = the first) whenever the
+# game has that round (addendum 7), else (a config with fewer rounds) the last last_n rounds; count per round, to the end of the game (addendum 9: a round's own
+# `thrower` / `big` overrides count there).
+big:                    # the big goblin: the artist's goblin bigger and darker, jumps from the meadow onto the wall (no ladder)
+  from_round: 5         # addendum 7: rounds 5-6 (add. 2: rounds 2-3 of 3)
+  last_n: 1             # fewer rounds than 5: only the last one (after the thrower)
+  count: 1
+  hits: 3               # arrows and Švih both count
+  pause_ms: 1000        # after each hit but the last it stops this long, flashes and staggers
+  life_cost: 1          # what it costs the gate player when it gets past
+  jump_ms: 900          # the jump onto the wall ...
+  jump_h: 120           # ... this much higher than the wall at its top
+  size_pm: 1500         # size (permille of the goblin) ...
+  tint_pm: 170          # ... and how much darker (permille of black over the sprite; addendum 2: 380 was too dark, the face is readable now)
+thrower:                # the thrower: stands in the middle of the meadow and throws stones at its hero
+  from_round: 3         # addendum 7: rounds 3-6 (add. 2: from round 2 of 3, together with the big one)
+  last_n: 2             # fewer rounds than 3: the last two
+  count: 1
+  zone: [-330, 330]     # where it stands (x): the middle third of the meadow, never at its edges
+  first_ms: 700         # after it reached its place, the first wind-up
+  windup_ms: 1000       # the visible wind-up before each throw (time to shoot it first)
+  interval_ms: 3600     # from one wind-up to the next ("Lehčí skřeti": slower by speed_pm, so less often and a longer wind-up)
+  flight_ms: 700        # the stone's flight
+  stun_ms: 1500         # a hit hero cannot shoot or swing this long; no life
+reward:                 # #362: as Obrana brány - no coins for a game today; a lost game takes nothing. coins_won > 0 would pay a won game
+  coins_won: 0          # to every child who played it to the end, at most games_per_day such games a day per child (the scene "Žold
+  games_per_day: 3      # za hlídku" after the first finished game pays its 10 coins once, story.yaml game_scenes)
+art:                    # #362: the pictures. bg = the wall picture from the artist (#361) bg_<bg> (the snowy one bg_<bg>_snow by the snow rule of #344);
+  bg: wall_watch_wide_1 # the lines of the game in it as fractions of the picture (measured 2026-12-17): ground = the meadow, wall = the top
+  ground: 0.809         # of the wall, gate / tower = x of the gate player and of the tower player. Without the picture: shapes on the canvas.
+  wall: 0.5615          # #361 addendum 3 (artist 2026-12-20): the picture widened 1536 -> 2460 px, the old 1536 px in the middle from x 462
+  gate: 0.2989463       # (pixel-identical): every x of the picture moved by +462 px (gate 0.178, tower 0.845 of the old one), y stayed
+  tower: 0.7154146
+  core_l: 0.1878049     # #361 addendum 3: the part of the picture the phone is fitted to (the old 1536 px, x 462-1998): it covers the
+  core_r: 0.8121951     # width as before, the painted sides show beyond it where the phone is wider (no mirrored strips there)
+  view_top: 0.03        # what must stay visible (fractions of the picture height): from the head of the hero on the tower to a strip of the
+  view_bottom: 0.84     # meadow. A phone wider than the whole picture fills the sides with its edges mirrored ...
+  edge_l: 0.0343        # ... at most this wide a strip of the picture (fractions of its width; 84 / 100 px as before), stretched when
+  edge_r: 0.0406        # the side is wider
+  # addendum 1: the heroes behind the battlements. front = the merlons and the stone band under them in front of each hero, cut from the
+  # picture itself (rectangles in px of a picture of `size`; the snowy one the same, its caps snow_cap px higher and wider); drawn over the
+  # heroes. Without the picture the heroes stand in front as before.
+  front:
+    size: [2460, 1024]    # #361 addendum 3: the widened picture (rects measured on the old one, x + 462)
+    snow_cap: 9           # the snowy merlons: their caps this much higher and as much wider each side, the top rounded
+    rects:
+      - [548, 486, 922, 512]   # the gate tower: the band ...
+      - [554, 462, 592, 487]   # ... and its six merlons (65 px apart, 38 wide; measured by colour on the 2nd and the 5th)
+      - [619, 462, 657, 487]
+      - [684, 462, 722, 487]
+      - [749, 462, 787, 487]
+      - [814, 462, 852, 487]
+      - [879, 462, 917, 487]
+      - [1628, 192, 1892, 229]   # the round tower: the ring ...
+      - [1630, 189, 1645, 193]   # ... and its merlons (their tops measured by colour, 1 px inside: no sky over the hero)
+      - [1647, 176, 1677, 193]
+      - [1684, 165, 1721, 193]
+      - [1746, 161, 1783, 193]
+      - [1804, 165, 1845, 193]
+      - [1851, 176, 1877, 193]
+      - [1877, 186, 1890, 193]
+    walk:                       # addendum 6: the wall walk, drawn over the heroes only during the guard swap (the goblins climbing in front
+                                # of the wall stay whole): the band under its merlons ...
+      - [920, 567, 1654, 592]
+      - [931, 542, 975, 568]     # ... and its ten merlons (measured on the picture, 2x zoom)
+      - [1002, 542, 1046, 568]
+      - [1074, 542, 1118, 568]
+      - [1148, 542, 1192, 568]
+      - [1221, 542, 1266, 568]
+      - [1296, 542, 1342, 568]
+      - [1370, 542, 1417, 568]
+      - [1444, 542, 1490, 568]
+      - [1518, 542, 1565, 568]
+      - [1592, 542, 1637, 568]
+  outline: "#FBF5E6"    # addendum 1: the hero's light outline (tokens text-light) and a soft shadow (tokens ink); the background stays
+  shadow: "#2B1D14"
+  # addendum 9 (owner 2026-12-19: the arrow was bigger than a goblin): a plain wooden arrow of a normal size, about 0.57 of the hero's
+  # height (art.hero 150): a brown shaft, a small light metal head, small fletching in the hero's colour, a thin dark edge; no glow
+  arrow: 85             # the arrow's length in scene units (add. 9: 85; add. 5: 205, add. 4: 234, add. 3: 180, add. 2: 110) ...
+  arrow_w: 6            # ... and this thick (scene units; add. 9: 6; add. 5: 17, add. 4: 20, add. 3: 15, add. 2: 9) ...
+  arrow_shaft: "#8a5a2b"  # ... the wood (add. 3-5: light #FBF5E6) ...
+  arrow_head: "#d8dde2"   # ... the metal head (length / half width as fractions of the arrow: head_len / head_w) ...
+  arrow_edge: "#1d140a"   # ... and a thin dark edge round all of it (1 css px), so it reads on the sky, the wall, the trees and the snow
+  head_len: 0.16
+  head_w: 0.06
+  fletch_len: 0.2       # the fletching: this long and half wide (fractions of the arrow)
+  fletch_w: 0.06
+  arrow_glow: 0         # no glow (add. 5: 8, add. 4: 16, add. 3: 10)
+  trail: 70             # a short faint trail (add. 9: 70 at trail_alpha; add. 5: 200, add. 4: 520, add. 3: 380, add. 2: 220; scene units)
+  trail_alpha: 0.35
+  aim: {alpha: 0.5, width: 1.5, dash: [3, 7], len: 0.5}    # addendum 2: the aim line softer: opacity, px, dash/gap px, length (of the width;
+                                                            # add. 4: 0.5, before 0.36, so its arc shows)
+  # addendum 2: the ladder goblin's walk: its upper body (carry) over the legs of Obrana's goblin_basic_walk_a / _b; px of the 1024 sprite:
+  # the carry picture above `cut` and right of hand_x down to hand_y (the fist), the walk picture below cut - over
+  carry_legs: {cut: 750, hand_x: 650, hand_y: 800, over: 40, step_ms: 260}
+  hero: 150             # the hero canvas (1024 px) in scene units: smaller than in Obrana
+  goblin: 190           # the goblin sprite canvas (1024 px, feet at 960) in scene units (the artist's goblin_wall_carry / climb_1 / climb_2 / fall,
+  ladder: 250           # group goblin_wall of design/sprites.json; without them Obrana's goblin_basic_walk_a/b); ladder = the height of
+                        # ladder_short in units (a bit more than wall_h)
+  # the Lov bow on the fist of the bow poses (as hunt.yaml scene.art.bow; len = its length as a fraction of the hero canvas)
+  bow: {file: story/sprite_hunt_bow.webp, size: [1024, 1536], tips: [[637, 11], [638, 1505]], grip: [493, 758], mirror: true, len: 0.42}
+levels:                 # per player as in Obrana: the goblins of this player's lane slower, a more forgiving aim; add. 13: everybody plays
+                        # normal (no Lehčí skřeti in the lobby), easy stays unused; normal tol_deg10 70 -> 35 (about half the forgiveness)
+  normal: {speed_pm: 1000, tol_deg10: 35}
+  easy: {speed_pm: 760, tol_deg10: 110}

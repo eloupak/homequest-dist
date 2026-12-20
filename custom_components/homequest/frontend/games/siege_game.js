@@ -3,6 +3,7 @@
  * ("Znovu do boje": waiting and Start again) or "Tvrz ubráněna!" -> "Pokračovat" -> the phone turns upright -> onWon (the panel plays the end).
  * The layer has its own shadow root with the game styles; the HA sidebar is hidden while it is shown sideways (as in the games panel). */
 
+import { WEATHER_CSS, pauseWhenHidden, weatherOf } from "../lib/weather.js";
 import { h, icon } from "../lib/dom.js";
 import { ART_CSS, addPoseEntries } from "../lib/layers.js";
 import { bgChain, npcUrl, castMember, stageAt } from "../lib/story.js";
@@ -69,7 +70,8 @@ export function openSiegeGame(root, opts) {
   const host = h("div", { class: "siege-game", "data-siege": "" });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = ART_CSS + CSS + CSS2 + SIEGE_CSS;
+  style.textContent = ART_CSS + CSS + CSS2 + SIEGE_CSS + WEATHER_CSS;
+  pauseWhenHidden(shadow);
   const body = h("div", { class: "body" });
   const exitBtn = h("button", { class: "sg-x", "data-act": "siege-exit", "aria-label": "Odejít z bitvy", onclick: () => askLeave() }, icon("mdi:close", 28));
   shadow.append(style, body, exitBtn);
@@ -82,6 +84,7 @@ export function openSiegeGame(root, opts) {
     // exist, else the hero's one picture (plan D). The motion PoC art (assets/motion_test) is mixed in only on TEST (production has none)
     stage: opts.stage, heroVariant: "a", showRtt: view.env === "test", debug: false, error: "",
     fortressBg: null,
+    weather: weatherOf(view),                 // #344: snowy fortress and falling snow / rain over the game
   };
   const at = stageAt(story, view.fortress ? view.fortress.done : 0);
   if (at) ctx.fortressBg = bgChain(story, story.fortress.stages[Math.max(at.index, Math.min(MIN_STAGE, story.fortress.stages.length - 1))].id);
@@ -225,7 +228,7 @@ export function openSiegeGame(root, opts) {
       const right = mode === "rotate" ? LANDSCAPE.matches : !LANDSCAPE.matches;
       body.replaceChildren(h("div", { class: "sg-screen", "data-id": mode === "rotate" ? "rotate" : "rotate-back" },
         h("div", { class: `sg-phone${mode === "back" ? " back" : ""}` }),
-        h("h2", {}, mode === "rotate" ? "Otoč telefon na šířku" : "Otoč telefon zpátky"),
+        h("h2", {}, mode === "rotate" ? "Otoč telefon na šířku" : "Otoč telefon na výšku"),            // #362 addendum 2: as everywhere
         rotateReady && !right ? h("button", { class: "btn ghost", "data-act": "rotate-skip", onclick: () => advance() }, "Pokračovat") : null));
       return;
     }

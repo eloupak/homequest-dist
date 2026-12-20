@@ -2,11 +2,13 @@
  * the giver walks in to the paved road). Texts, stages and positions come from story.yaml; the number of completed tasks from the game. */
 
 import { h, icon } from "../lib/dom.js";
-import { bgUrl, castMember, fillText, giverVars, introPages, introVars, npcUrl, replayList, sceneOf, serverSeen, stageAt, stageSeen, stageVars } from "../lib/story.js";
+import { bgUrl, castMember, fillText, gameSceneAt, giverVars, introPages, introVars, npcUrl, replayList, sceneOf, serverSeen, stageAt, stageSeen, stageVars } from "../lib/story.js";
 import { coinGift, itemGift, rebuildScene } from "./transition.js";
 import { giftChooser, pickedAt } from "./gift_pick.js";
 import { pausableTimeout } from "../lib/upright.js";
 import { QUEST_TEXTS } from "../lib/cs.js";
+import { ctxWeather, snowChain, weatherLayer } from "../lib/weather.js";
+import { bgPicture, loadPic, resolveChain } from "../lib/bgload.js";
 
 const reduced = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 export const WALK_MS = 1400;
@@ -17,32 +19,29 @@ function giverPlaceholder(member) {
   return h("div", { class: "npc-fig npc-placeholder", "data-placeholder": "npc" }, icon("mdi:account-tie", 56), h("span", {}, member.name));
 }
 
-/** A background picture that falls back along `chain` (the wanted stage, then the previous ones); no picture at all = a plain sky and grass. */
-function bgImage(ctx, chain, scene) {
-  let i = 0;
-  const img = h("img", { class: "scene-bg", alt: "", draggable: "false", src: bgUrl(ctx.assets, chain[0]) });
-  img.dataset.bg = chain[0];
-  img.onerror = () => {
-    i++;
-    if (i < chain.length) {
-      img.dataset.bg = chain[i];
-      img.src = bgUrl(ctx.assets, chain[i]);
-    } else {
-      img.remove();
-      scene.classList.add("nobg");
-    }
-  };
-  return img;
+/** The pictures to try for a stage chain, in order: {id, url} (#344: the snowy picture of each stage first, missing = the normal one). */
+export function picChain(ctx, chain0) {
+  return snowChain(chain0, ctxWeather(ctx).snow).map((id) => ({ id, url: bgUrl(ctx.assets, id) }));
 }
 
-/** Does the picture of this stage exist (so that it can be shown)? */
+/** A background picture: the first of `chain` that loads (the wanted stage, then the previous ones), shown only once loaded (#401: no placeholder
+ *  shapes, no broken-image icon); no picture at all = a plain sky and grass. */
+function bgImage(ctx, chain0, scene) {
+  return bgPicture(h, picChain(ctx, chain0), "scene-bg", () => scene.classList.add("nobg"));
+}
+
+/** #401: load the picture of the fortress now (the panel calls it when the view arrives), so the Kronika tab shows it at once. */
+export function preloadFortress(ctx) {
+  const story = ctx.view && ctx.view.story;
+  const ch = story && story.chapters && story.chapters[0];
+  if (!ch) return;
+  const sc = sceneOf(story, ch.id, ctx.view.fortress ? ctx.view.fortress.done : 0);
+  if (sc && sc.chain) resolveChain(picChain(ctx, sc.chain).map((x) => x.url));
+}
+
+/** Does the picture of this stage exist (so that it can be shown)? (shares the cache of lib/bgload.js: loaded once, shown at once) */
 export function bgExists(ctx, id) {
-  return new Promise((res) => {
-    const i = new Image();
-    i.onload = () => res(true);
-    i.onerror = () => res(false);
-    i.src = bgUrl(ctx.assets, id);
-  });
+  return loadPic(bgUrl(ctx.assets, id));
 }
 
 /** The scene (sc = sceneOf(...)): the picture (cover, centred) with the giver standing on the road. box.walk is the walking wrapper.
@@ -58,6 +57,8 @@ export function sceneBox(ctx, sc, cls = "", opts = {}) {
     box.swap = () => bg.classList.add("in");
   }
   scene.append(bg);
+  const wx = weatherLayer(h, ctxWeather(ctx));                  // #344: falling snow / rain / fog over the picture, under the giver
+  if (wx) scene.append(wx);
   box.append(scene);
   if (sc.giver) {
     const fig = h("img", { class: "npc-fig", src: npcUrl(ctx.assets, sc.giver), alt: sc.giver.name, draggable: "false" });
@@ -93,6 +94,7 @@ export function renderQuest(ctx) {
   const row = (r) => {
     const play = r.kind === "intro" ? ["replay-intro", "mdi:book-open-page-variant", () => ctx.playIntro()]
       : r.kind === "siege-won" ? ["replay-siege-won", "mdi:shield-star", () => ctx.playSiegeWon(story.fortress.stages[r.index])]
+      : r.kind === "game-scene" ? ["replay-game-scene", "mdi:bow-arrow", () => ctx.playGameScene(gameSceneAt(story, (story.game_scenes || []).find((g) => g.id === r.id), done))]
       : ["replay-stage", "mdi:castle", () => ctx.playStage({ ...stageAt(story, story.fortress.stages[r.index].tasks), done })];
     return h("button", { class: "chron-item", "data-act": play[0], "data-stage": r.id || null, onclick: play[2] },
       icon(play[1], 26), h("span", { class: "rlabel" }, r.label), h("span", { class: "rplay" }, icon("mdi:play", 20), T.play));
@@ -112,6 +114,12 @@ export function progressBar(at) {
 
 /** A dialog on the scene: the giver walks in, a bubble with one paragraph per page (text pages), the last button closes, the giver walks away.
  *  overlay.dataset.state: arriving -> talking -> leaving. opts: {pages:[{text,last}], doneLabel, title, fromChain}. onDone() when the child finishes. */
+/** #371: the bar of a scene's advance buttons ("Dál", "Do toho!", "Hotovo", ...) at the bottom centre, above the iPhone's home bar, so the finger
+ *  that taps it never covers the scene (the bubble stays at the top). One bar for every scene with characters (storyDialog). */
+export function sceneBar(...buttons) {
+  return h("div", { class: "scene-bar", "data-id": "scene-bar" }, ...buttons);
+}
+
 export function storyDialog(ctx, sc, pages, onDone, opts = {}) {
   const box = sceneBox(ctx, sc, "full", opts);
   const name = box.giver ? box.giver.name : "";
@@ -119,8 +127,9 @@ export function storyDialog(ctx, sc, pages, onDone, opts = {}) {
   const bubble = h("div", { class: "bubble", "data-page": "0" });
   const dots = h("div", { class: "dots" });
   const next = h("button", { class: "btn gold", "data-act": "intro-next" }, "Dál");
-  const ui = h("div", { class: "story-ui" }, bubble, dots, next);
-  const overlay = h("div", { class: `story-overlay${opts.hurry ? " hurry" : ""}`, role: "dialog", "aria-label": name, "data-state": "arriving", "data-kind": opts.kind || "intro" }, box, ui);
+  const ui = h("div", { class: "story-ui" }, bubble, dots);          // the bubble stays at the top
+  const overlay = h("div", { class: `story-overlay${opts.hurry ? " hurry" : ""}`, role: "dialog", "aria-label": name, "data-state": "arriving", "data-kind": opts.kind || "intro" },
+    box, ui, sceneBar(next));
   const talk = () => {
     if (overlay.dataset.state !== "arriving") return;
     overlay.dataset.state = "talking";

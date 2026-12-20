@@ -56,6 +56,8 @@ cast:
 # (missing picture: the previous stage stays, the count goes on, the celebration waits for the picture).
 # `announce` = what is said (text only) when the stage is reached; `scene` = instead of it, characters speaking in turn ({giver, text}, {deti} = the children's names in the vocative) after the rebuilding animation; `gives: {coins, note}` = a gift for every child, paid once by the server (kid.gifts); `giver_pos` = where the giver stands at this stage (% of the scene picture:
 # x = centre of the feet, y = feet line, h = height of the figure). Stages 0-1: on the road in the yard; from stage 2 outside, before the gate.
+# `joint: true` (#350) = reaching the stage waits for a parent's "Spustit přestavbu" (Rodič → Přehled), then every child panel plays the rebuilding and the scene;
+# `then_game: <game>` = a joint game that starts right after that scene (stage 4: `wall_watch` = Hlídka na hradbách, #362).
 fortress:
   baseline: 0                  # completed tasks that do not count (the bar starts at 0 / 30 + what is done after it); the live file sets what was done before the fortress existed
   stages:
@@ -157,15 +159,31 @@ fortress:
       giver_pos: {x: 56, y: 90, h: 30}
     - id: fortress_4
       name: Opevněná tvrz
-      description: Padací most před branou.
+      description: Vyšší strážní věž s cimbuřím nad branou a okovaná vrata.
       tasks: 360
-      announce:
-        - "Padací most! Kdo nás chce navštívit, musí zaklepat. Tvrz je pevnější než kdy dřív."
+      joint: true
+      replay_label: "Hlídka na hradbách"
+      then_game: wall_watch                 # #362: Hlídka na hradbách opens right after the scene
+      scene:
+        - giver: castellan
+          text:
+            - "{deti}, podívejte! Brána má novou strážní věž a vrata jsme okovali železem."
+        - giver: farmer
+          text:
+            - "Teď už ji žádný skřet jen tak nevyrazí!"
+        - giver: hunter
+          text:
+            - "Jenže skřeti jsou mazaní. Viděl jsem je v lese, jak tlučou dohromady žebříky."
+            - "Když neprorazí bránu, zkusí přelézt hradbu."
+        - giver: castellan
+          text:
+            - "Proto potřebujeme hlídku. Jeden z vás bude stát na věži, druhý nad bránou."
+            - "Až hlídku ubráníte, dostanete žold. A luky mějte po ruce!"
       giver_pos: {x: 56, y: 90, h: 30}
     - id: fortress_5
       name: Hrad
       description: Z tvrze je hrad.
-      tasks: 650
+      tasks: 500
       announce:
         - "Z naší tvrze je hrad! Celý kraj o vás mluví. Děkuji vám, páni hradu – a skřeti ať se bojí!"
       giver_pos: {x: 56, y: 90, h: 30}
@@ -188,3 +206,19 @@ chapters:
     text:
       - "Tvrz je vaše, ale sama se neuklidí ani neopraví. Každý splněný úkol ji posílí – ukazatel nahoře ukazuje, kolik zbývá do další opravy."
       - "A za úkoly přibudou zlaťáky na lepší výbavu. Začněte s denními úkoly – až tvrz trochu zabydlíme, přijdou větší výpravy!"
+
+# #350 addendum 3: scenes after a child's first finished game (won or lost); gives = coins once per child, the replay in the Kronika pays nothing
+game_scenes:
+  - id: watch_pay
+    after_first_game: wall_watch
+    replay_label: "Žold za hlídku"
+    scene:
+      - giver: hunter
+        text:
+          - "To byla střelba! Skřeti padali ze žebříků jako hrušky."
+          - "Ještě že na nás neposlali své kouzelníky."
+          - "Ale to je asi jenom pověra."
+      - giver: castellan
+        text:
+          - "{deti}, hlídku jste zvládli. Tady je váš žold."
+    gives: {coins: 10, note: "Žold za hlídku"}

@@ -89,6 +89,36 @@
    "y": 0,
    "z": null
   },
+  "bg::wall_watch_wide_1:*:-": {
+   "body": null,
+   "file": "standalone/bg_wall_watch_wide_1.webp",
+   "h": 1024,
+   "id": "wall_watch_wide_1",
+   "key": "bg::wall_watch_wide_1:*:-",
+   "kind": "bg",
+   "revision": 2,
+   "slot": null,
+   "view": null,
+   "w": 2460,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
+  "bg::wall_watch_wide_1_snow:*:-": {
+   "body": null,
+   "file": "standalone/bg_wall_watch_wide_1_snow.webp",
+   "h": 1024,
+   "id": "wall_watch_wide_1_snow",
+   "key": "bg::wall_watch_wide_1_snow:*:-",
+   "kind": "bg",
+   "revision": 2,
+   "slot": null,
+   "view": null,
+   "w": 2460,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
   "body:body:base:boy:back": {
    "body": "boy",
    "file": "bodies/body_boy_back.webp",
@@ -16000,6 +16030,121 @@
    "x": 0,
    "y": 0,
    "z": null
+  },
+  "sprite::goblin_wall_carry:*:-": {
+   "body": null,
+   "canvas": [
+    1024,
+    1024
+   ],
+   "file": "standalone/sprite_goblin_wall_carry.webp",
+   "ground": [
+    512,
+    960
+   ],
+   "group": "goblin_wall",
+   "h": 1024,
+   "id": "goblin_wall_carry",
+   "key": "sprite::goblin_wall_carry:*:-",
+   "kind": "sprite",
+   "revision": 1,
+   "slot": null,
+   "view": null,
+   "w": 1024,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
+  "sprite::goblin_wall_climb_1:*:-": {
+   "body": null,
+   "canvas": [
+    1024,
+    1024
+   ],
+   "file": "standalone/sprite_goblin_wall_climb_1.webp",
+   "ground": [
+    512,
+    960
+   ],
+   "group": "goblin_wall",
+   "h": 1024,
+   "id": "goblin_wall_climb_1",
+   "key": "sprite::goblin_wall_climb_1:*:-",
+   "kind": "sprite",
+   "revision": 1,
+   "slot": null,
+   "view": null,
+   "w": 1024,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
+  "sprite::goblin_wall_climb_2:*:-": {
+   "body": null,
+   "canvas": [
+    1024,
+    1024
+   ],
+   "file": "standalone/sprite_goblin_wall_climb_2.webp",
+   "ground": [
+    512,
+    960
+   ],
+   "group": "goblin_wall",
+   "h": 1024,
+   "id": "goblin_wall_climb_2",
+   "key": "sprite::goblin_wall_climb_2:*:-",
+   "kind": "sprite",
+   "revision": 1,
+   "slot": null,
+   "view": null,
+   "w": 1024,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
+  "sprite::goblin_wall_fall:*:-": {
+   "body": null,
+   "canvas": [
+    1024,
+    1024
+   ],
+   "file": "standalone/sprite_goblin_wall_fall.webp",
+   "ground": [
+    512,
+    960
+   ],
+   "group": "goblin_wall",
+   "h": 1024,
+   "id": "goblin_wall_fall",
+   "key": "sprite::goblin_wall_fall:*:-",
+   "kind": "sprite",
+   "revision": 1,
+   "slot": null,
+   "view": null,
+   "w": 1024,
+   "x": 0,
+   "y": 0,
+   "z": null
+  },
+  "sprite::ladder_short:*:-": {
+   "body": null,
+   "canvas": [
+    1024,
+    1536
+   ],
+   "file": "standalone/sprite_ladder_short.webp",
+   "h": 1536,
+   "id": "ladder_short",
+   "key": "sprite::ladder_short:*:-",
+   "kind": "sprite",
+   "revision": 1,
+   "slot": null,
+   "view": null,
+   "w": 1024,
+   "x": 0,
+   "y": 0,
+   "z": null
   }
  },
  "neck_pendant": {
@@ -16083,6 +16228,6 @@
    "taupe": "#B68B6C"
   }
  },
- "updated": 1796851079,
+ "updated": 1797725865,
  "version": 1
 }

@@ -45,7 +45,7 @@ def handle(hub: GameHub, owner: str, cmd: str, msg: dict, kids: dict) -> dict[st
         return {"won": True}
     if cmd == "event":
         s = hub.need(msg["session_id"])
-        res = s.event(msg["pid"], int(msg["t"]), msg.get("action"))
+        res = s.event(msg["pid"], int(msg["t"]), msg.get("action"), msg.get("aim"))
         hub.emit("state")
         if s.phase == "finished":
             hub.finished(s)

@@ -57,6 +57,24 @@ export function huntState(view, kid, kidId) {
   return { note: "locked_hunt", vars: { lovec: hv.hunter || "" } };
 }
 
+/** #362: the stage that opens Hlídka na hradbách: the one with then_game: wall_watch, else stage 4 (as logic.walls_stage on the server). */
+export function wallsStage(story) {
+  const stages = (story && story.fortress && story.fortress.stages) || [];
+  return stages.find((s) => s.then_game === "wall_watch") || stages[4] || null;
+}
+
+/** #350 / #362: the sign "Na hradby" (Hlídka na hradbách, stage 4 of the fortress). Below that stage, and while its rebuilding waits for the
+ *  parent (view.rebuild.waiting): lime {mud, left}; after it: open (a tap starts the game, the same rule as logic.walls_open). The parent
+ *  looking at a child sees the same sign; the parent never plays (GAMES: the run does nothing for the parent). */
+export function wallsState(view, kid) {
+  const st = wallsStage(view && view.story);
+  if (!kid || !st) return { mud: true };                 // no stage 4 in this story: the sign stays a future place under the lime
+  const done = (view.fortress && view.fortress.done) || 0;
+  if (done < st.tasks) return { mud: true, left: st.tasks - done };
+  if (view.rebuild && view.rebuild.waiting === st.id) return { mud: true };
+  return { open: true };
+}
+
 /** The text of a note: a function of the variables or a story text with {name} placeholders; a missing name drops out. */
 function noteText(text, vars) {
   if (typeof text === "function") return text(vars);
@@ -69,7 +87,7 @@ function noteText(text, vars) {
 export const GAMES = [
   { id: "gate", text: "sign_gate", act: "siege-battle", tilt: -5, state: (ctx) => gateState(ctx.view, ctx.kid, ctx.kidId, ctx.isAdmin), run: (ctx) => (ctx.isAdmin ? null : ctx.siegeBack()) },
   { id: "hunt", text: "sign_hunt", act: "hunt", tilt: 6, state: (ctx) => huntState(ctx.view, ctx.kid, ctx.kidId), run: (ctx) => ctx.openHunt() },
-  { tilt: -3, state: () => ({ mud: true }) },
+  { id: "walls", text: "sign_walls", act: "walls", tilt: -3, state: (ctx) => wallsState(ctx.view, ctx.kid), run: (ctx) => (ctx.isAdmin || !ctx.openWatch ? null : ctx.openWatch()) },   // #362
   { tilt: 8, state: () => ({ mud: true }) },
   { tilt: -7, state: () => ({ mud: true }) },
 ];

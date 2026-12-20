@@ -5,6 +5,7 @@
  * The time between animation frames is measured in each part (lib/perf.js). Opened from the diagnostics (triple tap on the title) and from
  * Rodič -> O hře. The result: frames per second, the worst frame, stutters over 50 ms, a verdict, Poslat / Kopírovat. */
 
+import { WEATHER_CSS, weatherOf } from "../lib/weather.js";
 import { h, icon } from "../lib/dom.js";
 import { ART_CSS } from "../lib/layers.js";
 import { bgChain, stageAt } from "../lib/story.js";
@@ -58,7 +59,7 @@ export function openBench(root, opts) {
   const host = h("div", { class: "bench", "data-bench": "" });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = ART_CSS + CSS + CSS2 + BENCH_CSS;
+  style.textContent = ART_CSS + CSS + CSS2 + BENCH_CSS + WEATHER_CSS;
   const body = h("div", { class: "body" });
   shadow.append(style, body);
   root.append(host);
@@ -115,6 +116,7 @@ export function openBench(root, opts) {
       assets: "/homequest_assets", kids: kidsOf, hctx: { cat: view.catalog, items: Object.fromEntries(view.catalog.items.map((i) => [i.id, i])) },
       stage: opts.stage, heroVariant: "a", showRtt: false, debug: false, error: "",
       fortressBg: at ? bgChain(view.story, stages[Math.max(at.index, Math.min(MIN_STAGE, stages.length - 1))].id) : null,   // as the siege
+      weather: weatherOf(view),                 // #344: as the siege (?weather=snowy measures the layer)
       clock: { serverNow: () => performance.now() - t0, stats: { rtt_med: 0, rtt_max: 0, n: 1 } },
       call: async () => ({ ok: true }), render: () => {}, resultView: () => [],
       mypid: "b0", stats: null,

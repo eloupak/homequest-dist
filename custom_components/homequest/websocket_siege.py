@@ -13,7 +13,8 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .game import siege
+from .game import siege, watch
+from .story import GAME_SCENE_GAMES
 from .game.session import GameError, GameHub, GameSession
 from .store import HomeQuestManager, Identity, get_manager
 from .websocket import KID, _handler
@@ -174,12 +175,33 @@ def async_register(hass: HomeAssistant) -> None:
     mgr = get_manager(hass)
 
     def on_finish(s: GameSession) -> None:
+        game_done(s)
         res = siege.result(s)
         if res is None:
             return
         stage, won, kids = res
         _LOGGER.info("siege of %s: %s (%s)", stage, "won" if won else "lost", ", ".join(kids))
         hass.async_create_task(mgr.async_siege_end(stage, won, kids))
+
+    def game_done(s: GameSession) -> None:
+        """#350 add. 3: the first finished game of a child (won or lost, not ended early) for story.yaml game_scenes; #362: Hlídka na
+        hradbách of the children (game/watch.py, everywhere) also pays its reward (configs/wall_watch.yaml reward; none today). A child who
+        left with the cross has not finished it. A game of the test panel (dev_panels) counts only on TEST and pays nothing."""
+        game = s.cfg.get("game")
+        if game not in GAME_SCENE_GAMES:
+            return
+        res = watch.result(s)
+        if res is not None:
+            status, kids = res
+            reward = s.cfg.get("reward")
+        else:
+            status = (s.state or {}).get("status")
+            if s.watch is not None or not mgr.env_test or status not in ("won", "lost"):
+                return
+            kids, reward = [p["kid_id"] for p in s.players if p.get("kind") == "kid" and p.get("kid_id")], None
+        if kids:
+            _LOGGER.info("game %s %s: %s", game, status, ", ".join(kids))
+            hass.async_create_task(mgr.async_game_finished(game, status, kids, reward, s.cfg.get("title") or game))
 
     hub.on_finish = on_finish
     phase = {"last": None}

@@ -65,6 +65,16 @@ def siege_action(info: dict[str, Any] | None, kids: list[dict[str, Any]], presen
     }
 
 
+def rebuild_action(info: dict[str, Any] | None, kids: list[dict[str, Any]], present: dict[str, bool]) -> dict[str, Any] | None:
+    """#350: the rebuilding of a joint stage while it waits for the parent (addendum 2: the card shows no presence, the button is always on;
+    the kids keep `present` for the children's card). After the start it is gone: the panels play it at once."""
+    if not info or not info.get("waiting"):
+        return None
+    return {"id": f"rebuild:{info['waiting']}", "kind": "rebuild", "stage": info["waiting"], "state": "waiting", "start": "joint_start", "game": None,
+            "then_game": info.get("then_game") or None,
+            "kids": [{"id": k["id"], "name": k["name"], "present": bool(present.get(k["id"])), "away": False} for k in kids]}
+
+
 def actions(*items: dict[str, Any] | None) -> list[dict[str, Any]]:
     """The joint actions of the view (`view.joint`), the ones that are due or running."""
     return [a for a in items if a]
@@ -74,4 +84,6 @@ def notification(kind: str) -> dict[str, str] | None:
     """The one notification to the parents' phones when a joint action becomes due (Czech, as the task notifications)."""
     if kind == "siege":
         return {"title": "HomeQuest: skřeti se blíží", "message": "Skřeti se blíží k tvrzi. Až bude mít každé dítě svůj telefon, zatrubte na poplach v HomeQuestu → Rodič."}
+    if kind == "rebuild":
+        return {"title": "HomeQuest: přestavba tvrze", "message": "Tvrz má 360 úkolů. Spusťte přestavbu, až budou děti u telefonu."}
     return None

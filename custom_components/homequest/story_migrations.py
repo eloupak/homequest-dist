@@ -365,16 +365,20 @@ F4_ID, F4_OLD, F4_NEW = "fortress_4", 400, 360
 
 def fortress4_threshold(text: str) -> tuple[str, int, list[str]]:
     """v1.9: `tasks: 400` of stage fortress_4 -> 360 (block or one-line stage); another value the family set, or no such stage, is left."""
-    m = re.search(r"^( *)- (?:\{ *)?id: *" + F4_ID + r"\b", text, re.M)
+    return _stage_tasks(text, F4_ID, F4_OLD, F4_NEW)
+
+
+def _stage_tasks(text: str, stage_id: str, old: int, new: int) -> tuple[str, int, list[str]]:
+    m = re.search(r"^( *)- (?:\{ *)?id: *" + stage_id + r"\b", text, re.M)
     if not m:
         return text, 0, []
     ind = len(m.group(1))
     nxt = re.compile(r"^ {0,%d}(?:- |\S)" % ind, re.M).search(text, m.end())   # the next item of the list, or less indented
     end = nxt.start() if nxt else len(text)
-    t = re.compile(r"(\btasks: *)%d\b" % F4_OLD).search(text, m.start(), end)
+    t = re.compile(r"(\btasks: *)%d\b" % old).search(text, m.start(), end)
     if not t:
         return text, 0, []
-    return text[: t.start()] + t.group(1) + str(F4_NEW) + text[t.end():], 1, []
+    return text[: t.start()] + t.group(1) + str(new) + text[t.end():], 1, []
 
 
 # ---- v1.9 (#227): four optional daily tasks for both children (shown every day, not in the day's progress; the parent changes them in Rodič) ----
@@ -453,6 +457,137 @@ def siege_call(text: str) -> tuple[str, int, list[str]]:
     return text[: line.end()] + add + text[line.end():], 1, []
 
 
+# ---- v1.11 (#350): stage 4 "Hlídka na hradbách": the guard house and the iron-bound gate, the scene, and the rebuilding waits for the
+# parent (joint: true, addendum 1). Addendum 3: the pay (10 coins) comes after the first finished watch (game_scenes), not with the stage ----
+FORTRESS4_OLD = """    - id: fortress_4
+      name: Opevněná tvrz
+      description: Padací most před branou.
+      tasks: 360
+      announce:
+        - "Padací most! Kdo nás chce navštívit, musí zaklepat. Tvrz je pevnější než kdy dřív."
+      giver_pos: {x: 56, y: 90, h: 30}
+"""
+FORTRESS4_OLD_SHA = "11f9417772af7125749aad8d330ea84efa748afe5a66838f3ae26a553d45baa5"
+FORTRESS4_NEW = """    - id: fortress_4
+      name: Opevněná tvrz
+      description: Vyšší strážní věž s cimbuřím nad branou a okovaná vrata.
+      tasks: 360
+      joint: true
+      replay_label: "Hlídka na hradbách"
+      scene:
+        - giver: castellan
+          text:
+            - "{deti}, podívejte! Brána má novou strážní věž a vrata jsme okovali železem."
+        - giver: farmer
+          text:
+            - "Teď už ji žádný skřet jen tak nevyrazí!"
+        - giver: hunter
+          text:
+            - "Jenže skřeti jsou mazaní. Viděl jsem je v lese, jak tlučou dohromady žebříky."
+            - "Když neprorazí bránu, zkusí přelézt hradbu."
+        - giver: castellan
+          text:
+            - "Proto potřebujeme hlídku. Jeden z vás bude stát na věži, druhý nad bránou."
+            - "Až hlídku ubráníte, dostanete žold. A luky mějte po ruce!"
+      giver_pos: {x: 56, y: 90, h: 30}
+"""
+
+
+def fortress4(text: str) -> tuple[str, int, list[str]]:
+    """v1.11 (#350): the default stage 4 (as after v1.9-fortress-4-threshold) -> the scene of the watch, joint rebuilding (no gift, add. 3).
+    A stage the family changed is left (note); done already = nothing."""
+    text, n, notes = replace_block(FORTRESS4_OLD, FORTRESS4_NEW, FORTRESS4_OLD_SHA)(text)
+    return text, n, [f"fortress_4: {x}" for x in notes]
+
+
+# ---- v1.11 (#350 add. 3): a dev / TEST install ran the first v1.11-fortress-4 (stage 4 paid 10 coins): the same block without the gift ----
+FORTRESS4_V1 = """    - id: fortress_4
+      name: Opevněná tvrz
+      description: Vyšší strážní věž s cimbuřím nad branou a okovaná vrata.
+      tasks: 360
+      joint: true
+      replay_label: "Hlídka na hradbách"
+      scene:
+        - giver: castellan
+          text:
+            - "{deti}, podívejte! Brána má novou strážní věž a vrata jsme okovali železem."
+        - giver: farmer
+          text:
+            - "Teď už ji žádný skřet jen tak nevyrazí!"
+        - giver: hunter
+          text:
+            - "Jenže skřeti jsou mazaní. Viděl jsem je v lese, jak tlučou dohromady žebříky."
+            - "Když neprorazí bránu, zkusí přelézt hradbu."
+        - giver: castellan
+          text:
+            - "Proto potřebujeme hlídku. Jeden z vás bude stát na věži, druhý nad bránou."
+            - "Tady je žold pro hlídku. A luky mějte po ruce!"
+      gives: {coins: 10, note: "Žold pro hlídku"}
+      giver_pos: {x: 56, y: 90, h: 30}
+"""
+
+
+def fortress4_pay(text: str) -> tuple[str, int, list[str]]:
+    """#350 add. 3: the stage-4 block of the first v1.11-fortress-4 (with gives) -> the one without the gift. Only where that block is (TEST,
+    dev): a release install got the new block from v1.11-fortress-4 directly, a family's own stage is left; no note either way."""
+    if FORTRESS4_V1 not in text:
+        return text, 0, []
+    return text.replace(FORTRESS4_V1, FORTRESS4_NEW, 1), 1, []
+
+
+# ---- v1.11 (#350 add. 3): the scene "Žold za hlídku" after the first finished Hlídka na hradbách (story.yaml game_scenes) ----
+WATCH_PAY_ID = "watch_pay"
+WATCH_PAY = """
+# #350 addendum 3: scenes after a child's first finished game (won or lost); gives = coins once per child, the replay in the Kronika pays nothing
+game_scenes:
+  - id: watch_pay
+    after_first_game: wall_watch
+    replay_label: "Žold za hlídku"
+    scene:
+      - giver: hunter
+        text:
+          - "To byla střelba! Skřeti padali ze žebříků jako hrušky."
+          - "Ještě že na nás neposlali své kouzelníky."
+          - "Ale to je asi jenom pověra."
+      - giver: castellan
+        text:
+          - "{deti}, hlídku jste zvládli. Tady je váš žold."
+    gives: {coins: 10, note: "Žold za hlídku"}
+"""
+
+
+def watch_pay(text: str) -> tuple[str, int, list[str]]:
+    """#350 add. 3: the game_scenes section with "Žold za hlídku" at the end of story.yaml; a file with game_scenes already (the family's or
+    this step's) is left. Needs the hunter and the castellan in the cast (v1.7-cast-ids, v1.9 hunter); otherwise left with a note."""
+    if re.search(r"^game_scenes:", text, re.M):
+        return text, 0, []
+    for who in ("hunter", "castellan"):
+        if not re.search(r"^ *- (?:\{ *)?id: *" + who + r"\b", text, re.M):
+            return text, 0, [f"no '{who}' in the cast - the scene Žold za hlídku not added"]
+    return (text if text.endswith("\n") else text + "\n") + WATCH_PAY, 1, []
+
+
+# ---- v1.11 (#350 add. 4): stage 5 at 500 tasks instead of 650 (360 + 140, the same step as 220 -> 360; owner 2026-12-15) ----
+F5_ID, F5_OLD, F5_NEW = "fortress_5", 650, 500
+
+
+def fortress5_threshold(text: str) -> tuple[str, int, list[str]]:
+    """v1.11: `tasks: 650` of stage fortress_5 -> 500; another value the family set, or no such stage, is left."""
+    return _stage_tasks(text, F5_ID, F5_OLD, F5_NEW)
+
+
+# ---- v1.11 (#362): Hlídka na hradbách right after the scene of stage 4 (then_game, #350 addendum 2) ----
+WALLS_GAME_LINE = '      replay_label: "Hlídka na hradbách"\n'
+
+
+def walls_game(text: str) -> tuple[str, int, list[str]]:
+    """#362: the default stage 4 of v1.11-fortress-4 gets `then_game: wall_watch` (the game opens after its scene). A stage the family changed,
+    or one that has then_game already, is left; no note either way."""
+    if FORTRESS4_NEW not in text:
+        return text, 0, []
+    return text.replace(FORTRESS4_NEW, FORTRESS4_NEW.replace(WALLS_GAME_LINE, WALLS_GAME_LINE + "      then_game: wall_watch\n", 1), 1), 1, []
+
+
 STEPS: list[Step] = [
     Step("v1.7-cast-ids", "story.yaml", cast_ids),
     Step("v1.7-shop-off", "catalog.yaml", shop_off),
@@ -464,6 +599,11 @@ STEPS: list[Step] = [
     Step("v1.9-fortress-4-threshold", "story.yaml", fortress4_threshold),
     Step("v1.9-optional-tasks", "catalog.yaml", optional_tasks),
     Step("v1.10-siege-call", "story.yaml", siege_call),
+    Step("v1.11-fortress-4", "story.yaml", fortress4),
+    Step("v1.11-fortress-4-pay", "story.yaml", fortress4_pay),
+    Step("v1.11-watch-pay", "story.yaml", watch_pay),
+    Step("v1.11-fortress-5-threshold", "story.yaml", fortress5_threshold),
+    Step("v1.11-walls-game", "story.yaml", walls_game),
 ]
 
 

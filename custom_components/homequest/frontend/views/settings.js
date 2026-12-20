@@ -2,6 +2,7 @@
  * Data: view.settings (only for the parent); the phone list comes from homequest/notify_services when the section is opened. */
 import { h, icon } from "../lib/dom.js";
 import { kidsCard, parentsCard, storyTextsBlock } from "./setup.js";
+import { WEATHER_GROUNDS, WEATHER_KINDS, WEATHER_NOW, WEATHER_TEXTS as WT } from "../lib/cs.js";
 
 /** The phones to show: every known phone, and a chosen one HA does not know (any more) marked as missing. Pure, tested in node. */
 export function phoneRows(services, targets) {
@@ -90,7 +91,7 @@ export function settingsSections(ctx) {
     out.push(h("div", { class: "section", "data-id": "settings-kids" }, h("h2", {}, "Děti"), kidsCard(ctx, setup)));
     out.push(h("div", { class: "section", "data-id": "settings-parents" }, h("h2", {}, "Rodiče"), parentsCard(ctx, setup, { lazy: true })));
   }
-  return [...out, notifySection(ctx, st), storySection(ctx, st)];
+  return [...out, notifySection(ctx, st), st.weather ? weatherSection(ctx, st.weather) : null, storySection(ctx, st)].filter(Boolean);
 }
 
 function notifySection(ctx, st) {
@@ -150,6 +151,55 @@ function storySection(ctx, st) {
     } }, icon("mdi:content-save", 22), "Uložit"),
     storyTextsBlock(ctx)
   );
+  sec.append(card);
+  return sec;
+}
+
+/** #344: what the game shows now, in words (pure, tested in node). */
+export function weatherNowText(now) {
+  if (!now) return "bez počasí";
+  if (now.source === "off") return now.snow ? "zasněžená tvrz" : "bez počasí";     // addendum 1: Zasněženo also without weather
+  const parts = [now.snow ? "zasněžená tvrz" : "tvrz bez sněhu"];
+  if (now.effect) parts.push(WEATHER_NOW[now.effect]);
+  return parts.join(", ") + (now.source === "test" ? " (zkouška)" : "");
+}
+
+function weatherSection(ctx, w) {
+  const sec = h("div", { class: "section", "data-id": "settings-weather" }, h("h2", {}, WT.title));
+  const card = h("div", { class: "card" });
+  card.append(h("div", { class: "muted", style: { marginBottom: "8px" } }, WT.intro));
+  const save = async (data) => { if (await ctx.act("set_weather", data)) ctx.toast(WT.saved); };
+  card.append(h("label", { class: "row", style: { minHeight: "44px", gap: "10px" }, "data-act": "weather-enabled" },
+    h("input", { type: "checkbox", checked: w.enabled, style: { width: "24px", height: "24px" }, onchange: (ev) => save({ enabled: ev.target.checked }) }),
+    h("span", { class: "grow", style: { fontWeight: "700" } }, WT.enabled)));
+  if (!w.entities.length) {
+    card.append(h("div", { class: "muted", "data-id": "weather-none" }, WT.none));
+  } else if (w.enabled) {
+    const sel = h("select", { class: "field", "data-id": "weather-entity", onchange: (ev) => save(ev.target.value ? { entity: ev.target.value } : { auto_entity: true }) },
+      h("option", { value: "", selected: !w.entity }, `${WT.auto} (${w.used || "-"})`),
+      ...w.entities.map((e) => h("option", { value: e.id, selected: w.entity === e.id }, `${e.name} (${e.id})`)));
+    card.append(h("label", { style: { display: "block", margin: "10px 0 2px" } }, h("span", { class: "muted", style: { fontSize: "14px" } }, WT.entity), sel));
+    if (w.reading) card.append(h("div", { class: "muted", "data-id": "weather-reading", style: { marginTop: "6px" } }, WT.reading(w.reading.state, w.reading.temperature)));
+  }
+  const ground = w.ground || "auto";              // addendum 1: shown also when the weather is off (it fixes only the picture)
+  card.append(h("div", { style: { margin: "12px 0 2px", fontWeight: "700" } }, WT.ground),
+    h("div", { class: "row", "data-id": "weather-ground", style: { flexWrap: "wrap", gap: "6px", marginTop: "6px" } },
+      ...Object.entries(WEATHER_GROUNDS).map(([k, label]) => h("button", { class: `btn ${k === ground ? "gold" : "ghost"}`, "data-weather-ground": k,
+        "aria-pressed": String(k === ground), style: { minHeight: "44px" }, onclick: () => save({ ground: k }) }, label))),
+    h("div", { class: "muted", style: { marginTop: "6px", fontSize: "14px" } }, WT.ground_hint));
+  if (w.enabled) {
+    card.append(h("div", { "data-id": "weather-now", style: { margin: "8px 0", fontWeight: "700" } }, `${WT.now}: ${weatherNowText(w.now)}`));
+    const cur = w.override || "real";
+    const btns = Object.entries(WEATHER_KINDS).map(([k, label]) => h("button", { class: `btn ${k === cur ? "gold" : "ghost"}`, "data-weather-kind": k, "aria-pressed": String(k === cur),
+      style: { minHeight: "44px" }, onclick: () => save({ override: k }) }, label));
+    card.append(h("div", { class: "muted", style: { marginTop: "10px", fontSize: "14px" } }, `${WT.test}: ${WT.test_hint}`),
+      h("div", { class: "row", "data-id": "weather-test", style: { flexWrap: "wrap", gap: "6px", marginTop: "6px" } }, ...btns));
+    if (w.override && w.until) {
+      const d = new Date(w.until);
+      const hhmm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+      card.append(h("div", { class: "muted", "data-id": "weather-until", style: { marginTop: "6px" } }, WT.test_until(hhmm)));
+    }
+  }
   sec.append(card);
   return sec;
 }

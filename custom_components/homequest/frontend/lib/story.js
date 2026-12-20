@@ -136,18 +136,38 @@ export function markStageSeen(storage, kidId, index) {
 /** The stage the celebration starts by itself for (a child, not the parent account), or null. A stage with a gift (stage.gives) is played until
  *  the server has paid it (kid.gifts: so it also stays quiet on a second device, and a child who saw the old text-only announcement still gets it);
  *  any other stage once, when it is higher than the last one seen on this device. A stage needs a scene or an announcement to be played. */
-export function stageToCelebrate({ story, isAdmin, done, seen, gifts = [], picks = {} }) {
+export function stageToCelebrate({ story, isAdmin, done, seen, gifts = [], picks = {}, rebuild = null }) {
   const at = stageAt(story, done);
   if (!at || isAdmin) return null;
   const stages = story.fortress.stages;
   const playable = (s) => (s.scene && s.scene.length) || (s.announce && s.announce.length);
+  // #350: a joint stage waits for the parent's "Spustit přestavbu" (view.rebuild.started); until then nothing of it plays
+  const held = (s) => !!s.joint && !((rebuild && rebuild.started) || []).includes(s.id);
   for (let i = 1; i <= at.index; i++) {
+    if (held(stages[i])) continue;
     if (stages[i].gives && playable(stages[i]) && !gifts.includes(stages[i].id)) return { ...stageAt(story, stages[i].tasks), done };
     // #185 addendum 4: paid, but the choice of the gift (the hat) is missing -> only the choice, no scene again
     if (stages[i].gives && stages[i].gives.choose && gifts.includes(stages[i].id) && !(picks || {})[stages[i].id]) return { ...stageAt(story, stages[i].tasks), done, pickOnly: true };
   }
-  if (at.index > seen && !at.stage.gives && !at.stage.siege && playable(at.stage)) return at;     // a siege stage plays its scene in the siege (views/siege.js)
+  if (at.index > seen && !at.stage.gives && !at.stage.siege && !held(at.stage) && playable(at.stage)) return at;     // a siege stage plays its scene in the siege (views/siege.js)
   return null;
+}
+
+/** #350 add. 3: a scene after the first finished game X (story.game_scenes) as a stage-like `at` for stageDialog: the characters speak on the
+ *  picture of the stage reached now (no rebuilding), the gift is the scene's own (claim_gift with the scene id). */
+export function gameSceneAt(story, gs, done) {
+  const at = stageAt(story, done);
+  if (!at || !gs) return null;
+  return { ...at, gameScene: gs.id, stage: { ...at.stage, id: gs.id, scene: gs.scene, announce: [], gives: gs.gives, done_label: gs.done_label || "",
+    replay_label: gs.replay_label, joint: false, siege: null, background: at.stage.background } };
+}
+
+/** The game scene to play by itself for a child back from a game (not the parent): its game finished (kid.games_done) and its gift not paid. */
+export function gameSceneDue({ story, isAdmin, kid }) {
+  if (!story || isAdmin || !kid) return null;
+  const done = kid.games_done || {};
+  const gifts = kid.gifts || [];
+  return (story.game_scenes || []).find((g) => done[g.after_first_game] && g.gives && g.scene && g.scene.length && !gifts.includes(g.id)) || null;
 }
 
 /** Names the stage texts speak to: {deti} = the children (not the heroes) in the vocative, as the parent typed it (Settings -> Děti, v1.6 #136;
@@ -188,5 +208,9 @@ export function replayList({ story, done, gifts = [], seen = 0, isAdmin = false,
     const open = siege && siege.stage === s.id && (siege.active || siege.won_at);
     if (s.siege && s.siege.battle_label && open && !isAdmin && scenes.includes(s.id)) out.push({ kind: "siege-battle", index: i, id: s.id, label: s.siege.battle_label });
   });
+  // #350 add. 3: a game scene once the child has lived it (its gift is paid); the parent sees every one
+  for (const g of story.game_scenes || []) {
+    if (g.replay_label && g.scene && g.scene.length && (isAdmin || gifts.includes(g.id))) out.push({ kind: "game-scene", id: g.id, label: g.replay_label });
+  }
   return out;
 }

@@ -4,6 +4,8 @@
 
 import { coin, h } from "../lib/dom.js";
 import { bgUrl } from "../lib/story.js";
+import { ctxWeather, snowChain } from "../lib/weather.js";
+import { bgPicture } from "../lib/bgload.js";
 import { pausableTimeout } from "../lib/upright.js";
 import { BUST_HAT } from "../lib/layers.js";
 import { heroSpec } from "./common.js";
@@ -14,11 +16,10 @@ export const COINS_MS = 1900;
 
 const reduced = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-function pic(ctx, chain, cls) {
-  let i = 0;
-  const img = h("img", { class: `scene-bg ${cls}`, alt: "", draggable: "false", src: bgUrl(ctx.assets, chain[0]) });
-  img.onerror = () => { if (++i < chain.length) img.src = bgUrl(ctx.assets, chain[i]); else img.remove(); };
-  return img;
+function pic(ctx, chain0, cls) {
+  // #344: the snowy picture first; #401: only the picture that loads, shown once loaded (no broken-image icon)
+  const items = snowChain(chain0, ctxWeather(ctx).snow).map((id) => ({ id, url: bgUrl(ctx.assets, id) }));
+  return bgPicture(h, items, `scene-bg ${cls}`);
 }
 
 /** Fixed pseudo-random numbers (the same look every time, and testable). */

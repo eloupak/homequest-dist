@@ -258,6 +258,12 @@ select.field option:hover, select.field option:focus, select.field option:checke
   font-family: "MedievalSharp", "Alegreya SC", Georgia, serif; font-size: clamp(22px, 7vw, 30px); line-height: 1.05; letter-spacing: .02em; cursor: pointer;
   text-shadow: 0 1px 0 rgba(40, 18, 4, .9), 0 0 6px rgba(40, 18, 4, .55); filter: drop-shadow(0 4px 3px rgba(0,0,0,.35)); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .sign::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("${IMG("quest_sign")}") center / 100% 100% no-repeat; }
+/* #401 addendum 1: the snowy twins (views/signpost.js snowLayers: a class only for a twin that has loaded; same sizes, so the texts stay put) */
+.signpost-screen.snow-quest_meadow .meadow { background-color: #e8eef3; background-image: url("${IMG("quest_meadow_snow")}"); }
+.signpost-screen.snow-quest_post_shaft .signpost .post { background-image: url("${IMG("quest_post_shaft_snow")}"); }
+.signpost-screen.snow-quest_post_cap .signpost .post::before { background-image: url("${IMG("quest_post_cap_snow")}"); }
+.signpost-screen.snow-quest_post_base .signpost .post::after { background-image: url("${IMG("quest_post_base_snow")}"); }
+.signpost-screen.snow-quest_sign .sign::before { background-image: url("${IMG("quest_sign_snow")}"); }
 .sign.left { margin-left: auto; margin-right: calc(50% - var(--signw) * .056); padding: 10px 12% 10px 14%; }
 .sign.left::before { transform: scaleX(-1); }
 .sign .nail { display: none; }
@@ -344,9 +350,10 @@ select.field option:hover, select.field option:focus, select.field option:checke
 .scene-box { position: relative; overflow: hidden; container-type: size; border-radius: 16px; background: #14122a; }
 .scene-box.tab { width: 100%; aspect-ratio: 1 / 1.1; border: 3px solid var(--gold-dark); }
 .scene-box.full { position: absolute; inset: 0; border-radius: 0; }
-.scene { position: absolute; left: 50%; top: 50%; width: max(100cqw, 66.667cqh); aspect-ratio: 2 / 3; transform: translate(-50%, -50%); background: linear-gradient(#7fb4ea 0 45%, #6d8f4e 45% 100%); }
+.scene { position: absolute; left: 50%; top: 50%; width: max(100cqw, 66.667cqh); aspect-ratio: 2 / 3; transform: translate(-50%, -50%); }   /* #401: no sky / meadow placeholder while the picture loads (the box colour) */
 .scene.nobg { background: linear-gradient(#7fb4ea 0 45%, #86a45f 45% 70%, #b49a6a 70% 100%); }
 .scene-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-bg[data-loading] { visibility: hidden; }   /* #401: shown only once the picture has loaded (lib/bgload.js) */
 .scene-bg.fade { opacity: 0; transition: opacity 1.3s ease-in-out; }
 .scene-bg.fade.in { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .scene-bg.fade { transition: none; } }
@@ -443,6 +450,12 @@ select.field option:hover, select.field option:focus, select.field option:checke
 .dots i { width: 10px; height: 10px; border-radius: 50%; background: #ffffff44; }
 .dots i.on { background: var(--gold); }
 .story-overlay .btn { min-width: 180px; }
+/* #371: the advance button of every scene with characters at the bottom centre (above the home bar), so the finger does not cover the scene */
+.scene-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; gap: 10px; pointer-events: none;
+  padding: 10px calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); transition: opacity 0.35s; }
+.scene-bar > .btn { pointer-events: auto; min-height: 48px; font-size: 18px; box-shadow: 0 4px 14px #000a; }
+.story-overlay:not([data-state="talking"]) .scene-bar { opacity: 0; }
+.story-overlay:not([data-state="talking"]) .scene-bar > .btn { pointer-events: none; }
 
 /* ---- the hero on the whole screen (tap on a hero) ---- */
 .hero-zoom { position: fixed; inset: 0; z-index: 80; background: var(--bg); display: flex; align-items: center; justify-content: center; container-type: size; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; cursor: zoom-out; animation: hq-zoom-in 0.2s ease-out both; transform-origin: var(--ox, 50%) var(--oy, 50%); -webkit-tap-highlight-color: transparent; }

@@ -24,7 +24,8 @@ SCHEMAS: dict[str, dict] = {
     "start": {vol.Required("session_id"): str},
     "end": {vol.Required("session_id"): str},
     "win": {vol.Required("session_id"): str},
-    "event": {vol.Required("session_id"): str, vol.Required("pid"): str, vol.Required("t"): int, vol.Optional("action"): vol.In(("swing", "jump"))},
+    "event": {vol.Required("session_id"): str, vol.Required("pid"): str, vol.Required("t"): int, vol.Optional("action"): vol.In(("swing", "jump", "shoot")),
+              vol.Optional("aim"): [int]},             # #348: the arrow's direction [dx, dy] (Hlídka na hradbách)
 }
 
 

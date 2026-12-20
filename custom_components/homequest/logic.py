@@ -1301,6 +1301,8 @@ def claim_stage_gift(state: dict[str, Any], story: dict[str, Any] | None, kid_id
     kid = _kid(state, kid_id)
     fort = (story or {}).get("fortress") or {}
     stage = next((s for s in fort.get("stages", []) if s["id"] == stage_id), None)
+    if stage is None and game_scene(story, stage_id) is not None:
+        return claim_game_scene_gift(state, story, kid_id, stage_id, ts)          # #350 add. 3: the same claim_gift for a game scene
     if stage is None or not stage.get("gives"):
         raise HomeQuestError(ERR_NOT_FOUND, f"stage '{stage_id}' has no gift")
     done = max(0, fortress_done(state) - fort.get("baseline", 0))
@@ -1309,6 +1311,8 @@ def claim_stage_gift(state: dict[str, Any], story: dict[str, Any] | None, kid_id
     choose = stage["gives"].get("choose") or {}
     if pick is not None and (not isinstance(pick, str) or pick not in (choose.get("items") or [])):
         raise HomeQuestError(ERR_INVALID_PARAMS, f"pick: one of {', '.join(choose.get('items') or []) or 'nothing (no choice here)'}")
+    if stage.get("joint") and stage_id not in (rebuild_info(state, story) or {}).get("started", []):
+        raise HomeQuestError(ERR_INVALID_STATE, "the rebuilding waits for the parent")   # #350: paid after the parent's "Spustit přestavbu"
     gifts = kid.setdefault("gifts", [])
     if stage_id in gifts:
         picked = _gift_pick(kid, catalog, stage_id, pick, stage["gives"]["note"], ts)
@@ -1346,6 +1350,156 @@ def _gift_pick(kid: dict[str, Any], catalog: dict[str, Any] | None, stage_id: st
         _equip_into(kid, item)
     _history(kid, ts, type="gift", coins=0, note=note, stage=stage_id, item=pick)
     return pick
+
+
+# ------------------------------------------------------------ game scenes ---
+# #350 addendum 3: story.yaml game_scenes = scenes after the FIRST finished game X of a child (after_first_game: wall_watch = Hlídka na
+# hradbách). A finished game (won or lost; a game ended early by the host = "aborted" does not count) is kept as kid["games_done"][game] = the
+# time of the first one; the scene plays when the child is back in its panel, its gift (gives.coins) once per child in kid["gifts"] (the same
+# list as the stage gifts; the ids never clash, story.py checks). A replay from the Kronika pays nothing. Missing = never finished (no migration).
+
+GAME_DONE_STATUSES = ("won", "lost")
+
+
+def game_scene(story: dict[str, Any] | None, scene_id: str) -> dict[str, Any] | None:
+    return next((g for g in ((story or {}).get("game_scenes") or []) if g["id"] == scene_id), None)
+
+
+def record_game_finished(state: dict[str, Any], game: str, status: str, kid_ids: list[str], ts: str) -> list[str]:
+    """The end of a game with these children: the first finished game per child and game is kept; returns the children recorded now."""
+    if status not in GAME_DONE_STATUSES:
+        return []
+    kids = state.get("kids") or {}
+    new = []
+    for k in dict.fromkeys(kid_ids):
+        kid = kids.get(k)
+        if kid is None:
+            continue
+        done = kid.setdefault("games_done", {})
+        if game not in done:
+            done[game] = ts
+            new.append(k)
+    return new
+
+
+def claim_game_scene_gift(state: dict[str, Any], story: dict[str, Any] | None, kid_id: str, scene_id: str, ts: str) -> dict[str, Any]:
+    """The gift of a game scene: coins once per child, only after the child's first finished game (a second call / device / replay: 0)."""
+    kid = _kid(state, kid_id)
+    gs = game_scene(story, scene_id)
+    if gs is None or not gs.get("gives"):
+        raise HomeQuestError(ERR_NOT_FOUND, f"scene '{scene_id}' has no gift")
+    if gs["after_first_game"] not in (kid.get("games_done") or {}):
+        raise HomeQuestError(ERR_INVALID_STATE, "the game has not been finished yet")
+    gifts = kid.setdefault("gifts", [])
+    if scene_id in gifts:
+        return {"kid_id": kid_id, "stage": scene_id, "coins": 0, "claimed": False, "pick": None}
+    gifts.append(scene_id)
+    coins = int(gs["gives"]["coins"])
+    kid["coins"] += coins
+    _history(kid, ts, type="gift", coins=coins, note=gs["gives"]["note"], stage=scene_id)
+    return {"kid_id": kid_id, "stage": scene_id, "coins": coins, "item": None, "claimed": True, "pick": None}
+
+
+def game_reward(state: dict[str, Any], game: str, reward: dict[str, Any] | None, status: str, kid_ids: list[str], day: str, ts: str,
+                note: str = "") -> dict[str, int]:
+    """#362: the reward of a finished game of the minigame engine (configs/<game>.yaml `reward`): a won game pays coins_won to every child who
+    played it to the end, at most games_per_day paid games a day per child (kid["game_pay"][game] = {day, n}); a lost game pays and takes
+    nothing (as Obrana brány). coins_won 0 = no reward (today's default). Returns {kid: coins paid now}."""
+    coins = int((reward or {}).get("coins_won") or 0)
+    cap = max(0, int((reward or {}).get("games_per_day", 3)))
+    if status != "won" or coins <= 0 or cap <= 0:
+        return {}
+    kids = state.get("kids") or {}
+    paid = {}
+    for k in dict.fromkeys(kid_ids):
+        kid = kids.get(k)
+        if kid is None:
+            continue
+        rec = kid.setdefault("game_pay", {}).get(game) or {}
+        n = int(rec.get("n", 0)) if rec.get("day") == day else 0
+        if n >= cap:
+            continue
+        kid["game_pay"][game] = {"day": day, "n": n + 1}
+        kid["coins"] += coins
+        _history(kid, ts, type="gift", coins=coins, note=note or game, game=game)
+        paid[k] = coins
+    return paid
+
+
+# --------------------------------------------------------------- rebuild ---
+# #350 (addendum 1): a stage with `joint: true` (story.yaml; stage 4) does not play its rebuilding and scene by itself: once it is reached it
+# waits for a parent's "Spustit přestavbu" (a joint action, joint.py), then every child panel plays it and the child is paid (claim_stage_gift
+# refuses before). state["rebuilds"][stage] = {started_at, notified_at}; missing = not started (no migration). A child who was not at its
+# phone plays it the next time the panel opens (the gift once, kid.gifts).
+
+def _joint_stages(story: dict[str, Any] | None, done: int) -> list[dict[str, Any]]:
+    return [s for s in ((story or {}).get("fortress") or {}).get("stages", []) if s.get("joint") and done >= s["tasks"]]
+
+
+def rebuild_info(state: dict[str, Any], story: dict[str, Any] | None) -> dict[str, Any] | None:
+    """{waiting: the reached joint stage that waits for the parent (or None), started: the joint stages already started, then_game} or None
+    when no joint stage is reached. A stage whose gift every child with a hero has already got needs no start (it never waits)."""
+    fort = (story or {}).get("fortress") or {}
+    done = max(0, fortress_done(state) - fort.get("baseline", 0))
+    stages = _joint_stages(story, done)
+    if not stages:
+        return None
+    recs = state.get("rebuilds") or {}
+    kids = [k for k in (state.get("kids") or {}).values() if k.get("hero") is not None]
+    started, waiting = [], None
+    for st in stages:
+        paid = bool(kids) and all(st["id"] in (k.get("gifts") or []) for k in kids)
+        if (recs.get(st["id"]) or {}).get("started_at") or paid:
+            started.append(st["id"])
+        elif waiting is None:
+            waiting = st
+    return {"waiting": waiting["id"] if waiting else None, "started": started, "then_game": (waiting or stages[-1]).get("then_game") or ""}
+
+
+WALLS_GAME = "wall_watch"
+WALLS_STAGE_INDEX = 4                                 # #350: the sign "Na hradby" belongs to stage 4 (frontend lib/games_list.js wallsStage)
+
+
+def walls_stage(story: dict[str, Any] | None) -> dict[str, Any] | None:
+    """#362: the stage that opens Hlídka na hradbách: the one with then_game: wall_watch, else stage 4 (as the sign "Na hradby"), or None."""
+    stages = ((story or {}).get("fortress") or {}).get("stages", [])
+    return next((s for s in stages if s.get("then_game") == WALLS_GAME), None) or (stages[WALLS_STAGE_INDEX] if len(stages) > WALLS_STAGE_INDEX else None)
+
+
+def walls_open(state: dict[str, Any], story: dict[str, Any] | None) -> bool:
+    """#362: the children may play Hlídka na hradbách: its stage is reached and, for a joint stage, its rebuilding is not waiting any more."""
+    st = walls_stage(story)
+    if st is None:
+        return False
+    done = max(0, fortress_done(state) - ((story or {}).get("fortress") or {}).get("baseline", 0))
+    if done < st["tasks"]:
+        return False
+    if not st.get("joint"):
+        return True
+    info = rebuild_info(state, story) or {}
+    return st["id"] in (info.get("started") or [])
+
+
+def rebuild_start(state: dict[str, Any], story: dict[str, Any] | None, ts: str) -> dict[str, Any]:
+    """The parent's "Spustit přestavbu" (idempotent: nothing waits = no change)."""
+    info = rebuild_info(state, story)
+    if not info or not info["waiting"]:
+        return {"stage": None, "changed": False}
+    rec = state.setdefault("rebuilds", {}).setdefault(info["waiting"], {})
+    rec["started_at"] = ts
+    return {"stage": info["waiting"], "changed": True}
+
+
+def rebuild_notify_due(state: dict[str, Any], story: dict[str, Any] | None, ts: str) -> str | None:
+    """The joint stage that starts to wait and whose notification has not gone out yet: marks it and returns the stage (once), else None."""
+    info = rebuild_info(state, story)
+    if not info or not info["waiting"]:
+        return None
+    rec = state.setdefault("rebuilds", {}).setdefault(info["waiting"], {})
+    if rec.get("notified_at"):
+        return None
+    rec["notified_at"] = ts
+    return info["waiting"]
 
 
 # ------------------------------------------------------------------ siege ---
@@ -1507,7 +1661,7 @@ def mark_scene_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id:
 
 # #153 addendum 1: the places of the Quest signpost a child can unlock (frontend lib/games_list.js GAMES ids); the rain over a sign is
 # kept in kid.seen.signs. A new minigame = a new id here and in GAMES.
-SIGN_IDS = ("gate", "hunt")
+SIGN_IDS = ("gate", "hunt", "walls")                # #350: "Na hradby" (stage 4)
 
 
 def mark_story_seen(state: dict[str, Any], story: dict[str, Any] | None, kid_id: str, what: str, index: int | None = None,
