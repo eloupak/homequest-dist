@@ -378,6 +378,9 @@ select.field option:hover, select.field option:focus, select.field option:checke
 @keyframes hq-plus { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 20% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-18px) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .fortbar.bump .prog i, .fortbar .plus { animation: none; } .prog i { transition: none; } }
 .giver-pos { position: absolute; left: var(--gx); top: var(--gy); width: var(--gw); height: var(--gh); transform: translate(-50%, -100%); }
+/* #436 A1: the fog's clouds lie behind the giver (z-index 1 before it in the scene); snow and rain (z-index 2) stay over him as before */
+.scene .wx-fog { z-index: 1; }
+.scene .giver-pos { z-index: 1; }
 .giver-walk, .giver-bob, .giver-breath { width: 100%; height: 100%; }
 .giver-breath { transform-origin: 50% 100%; }
 .npc-fig { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 3px 4px #0006); }

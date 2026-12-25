@@ -16,8 +16,8 @@ lanes_max: 2
 countdown_ms: 3000
 step_ms: 50
 grace_ms: 250
-lives: 5                # addendum 1 (as Obrana brány): the lives of EACH hero, not shown; a goblin that gets past costs the gate player one,
-                        # none left = that hero's game ends (the other one plays on alone on the gate), everybody out = lost
+lives: 5                # addendum 1 (as Obrana brány): the lives of EACH hero, not shown (#436 A3: no hearts); a blow or a stone costs one,
+                        # none left = #436 B3: that hero rests until the guard swap and comes back with full lives; everybody out = lost
 wall_h: 220             # the top of the (low) wall
 gate_top: 291           # #362: the heroes' feet as in the artist's picture: on the top of the low gate tower (left) ...
 tower_top: 536          # ... and of the tall round tower (right); measured on bg_wall_watch_wide_1 (1.15 px of the picture per unit);
@@ -50,7 +50,21 @@ gate_stop: 405          # a goblin on the wall reaches the face of the gate towe
 climb_in: 90            # ... addendum 2 (owner 2026-12-18): climbs it up to gate_top (as fast as on its ladder), this much nearer ...
 gate_reach: 120         # ... and walks on its top (top_speed) up to this far before the gate player; from gate_top and wall_h, so a raised hero
                         # still gets them
-hit_ms: 1500            # ... there it gets past after this long unless knocked off with Švih
+hit_ms: 1500            # ... there it strikes the gate hero after this long unless knocked off with Švih (#436 B2: it stays) ...
+strike_ms: 2500         # ... #436 B2 (owner 2026-12-22): and again every this long until it is shot, knocked off or the hero is out
+hurt_ms: 900            # #436 B2: a hit hero staggers this long (the client's blink); no other blow or stone takes a life then
+stone_life: true        # #436 B1: a landed stone costs its hero a life too (besides the stun)
+fall_ms: 700            # #436 B6: a goblin's fall after the arrow got to it (the client draws FALL_MS) ...
+settle_ms: 250          # ... and this much more: only then the guard swap / the result (nobody alive or falling is visible then)
+stamp:                  # #436 B4 (owner 2026-12-22): nobody defends the gate (its hero out, or one child on the tower): a goblin on it
+                        # walks above the doors (walk_speed) and stamps; one common rhythm for all of them on the gate
+  door_dx: 0            # above the doors = the gate player's place (+ this)
+  walk_speed: 230       # units per second (as top_speed)
+  first_ms: 2500        # the first stamp this long after the first of them got onto the gate ...
+  every_ms: 4000        # ... then every this long while one stands there
+  jump_ms: 550          # the jump of a stamp (it lands at the stamp) ...
+  jump_h: 70            # ... this high
+  hp: 3                 # this many stamps in the whole game break the gate: lost (never repaired within a game)
 reach: 480              # Švih reaches this far from the gate player along the wall (more than gate_stop)
 swing_cd_ms: 450
 shoot_cd_ms: 420
@@ -62,6 +76,8 @@ arc_tol_pm: 500         # addendum 4: the hit forgives this much (permille) of t
 arrow_ms: 1000          # addendum 5: the arrow flies arrow_len units in this long (add. 4: 480, before 320): about a second, the eye follows
 arrow_len: 1800         # it; the hit is decided when it leaves, the goblin falls when the arrow gets to it (the server's `land`) and walks
                         # on until then on the phone (the arrow's end bends to it)
+arrow_screen: true      # #436 B7 (owner 2026-12-22): the flight time by the way's length ON THE SCREEN (a unit across is aim_aspect of one up):
+                        # the same speed in every direction; a level shot across the wall keeps about arrow_ms, steep ones get slower
 single_swap: true       # addendum 4 (owner 2026-12-18, to see it on TEST): one player swaps too - every other round on the tower (nobody on
                         # the gate then: a goblin that gets past costs no life); false = he always stands on the gate
 swap_ms: 1800           # between rounds the heroes swap places: this long when the swap knobs are missing, and the slide when one goes out
@@ -168,6 +184,10 @@ art:                    # #362: the pictures. bg = the wall picture from the art
       - [1444, 542, 1490, 568]
       - [1518, 542, 1565, 568]
       - [1592, 542, 1637, 568]
+  doors:                # #436 B5: the doors of the gate in the wall picture (px of front.size): the damage of the stamps is drawn on them
+    rect: [622, 596, 854, 826]   # measured 2026-12-22 on bg_wall_watch_wide_1__r2 (the arch's top at y 596, its sides about 50 px lower)
+    arch: 50
+  gate_broken: wall_watch_gate_broken   # #436 B5: the overlay of the broken gate from the artist (bg_<id>, in snow bg_<id>_snow first), when it exists
   outline: "#FBF5E6"    # addendum 1: the hero's light outline (tokens text-light) and a soft shadow (tokens ink); the background stays
   shadow: "#2B1D14"
   # addendum 9 (owner 2026-12-19: the arrow was bigger than a goblin): a plain wooden arrow of a normal size, about 0.57 of the hero's

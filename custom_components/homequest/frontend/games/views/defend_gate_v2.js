@@ -66,7 +66,7 @@ export function mountDefendGate2(ctx, host) {
     ctx.winTest ? h("button", { class: "btn g2-win", "data-act": "win-test", onclick: (e) => { e.currentTarget.disabled = true; ctx.winTest(); } }, "Vyhrát") : null);   // TEST only
   const waveAnn = h("div", { class: "g2-ann", "data-id": "wave-ann" });
   const fort = fortressEl(ctx, () => measure());
-  const scene = h("div", { class: "g2-scene" }, h("div", { class: "g2-hills" }), fort, h("div", { class: "g2-ground" }), weatherLayer(h, ctxWeather(ctx)));   // #344
+  const scene = h("div", { class: "g2-scene" }, h("div", { class: "g2-hills" }), fort, h("div", { class: "g2-ground" }), weatherLayer(h, ctxWeather(ctx), "wx-game"));   // #344 (#436 A1: the fog fainter in a game)
   const dbg = h("div", { class: "g2-dbg", "data-id": "dbg" });
   const over = h("div", { class: "over" });
   const btnSwing = h("button", { class: "g2-btn swing", "data-act": "swing", "aria-label": "Švih" }, h("span", {}, "Švih"));
@@ -189,7 +189,7 @@ export function mountDefendGate2(ctx, host) {
     let okey = "", build = null, cls = "over";
     if (s.phase === "running" && now < 0) { okey = `c${Math.ceil(-now / 1000)}`; build = () => [h("div", { class: "big" }, String(Math.ceil(-now / 1000)))]; }
     else if (s.phase === "finished" && s.state) { okey = `r${s.state.status}${s.state.gems}`; cls = "over res"; build = () => (ctx.resultView || resultNodes)(ctx, s, stats); }
-    if (okey !== lastOver) { lastOver = okey; over.className = cls; over.replaceChildren(...(build ? build() : [])); }
+    if (okey !== lastOver) { lastOver = okey; over.className = cls; over.replaceChildren(...(build ? build() : []).filter((x) => x != null && x !== false)); }   // #436 A2: null items are left out
     if (ctx.debug) dbg.textContent = `sim ${Math.round(now)}  cursor ${sim.cursor}  events ${sim.events.length}  pending ${pending.length}  rebuilds ${stats.rebuilds}  rtt ${ctx.clock.stats.rtt_med.toFixed(0)}  check ${check}${mismatch ? " MISMATCH" : ""}`;
     raf = requestAnimationFrame(frame);
   }

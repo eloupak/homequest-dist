@@ -1,7 +1,9 @@
 /* The game of the siege (#118) over the child's panel: the phone turns sideways, "Čekáme, až se připojí …" until both children are in, Start of both,
  * Obrana brány v2 (views/defend_gate_v2.js with the same synced clock and the same fold of actions), then the castellan after a lost game
  * ("Znovu do boje": waiting and Start again) or "Tvrz ubráněna!" -> "Pokračovat" -> the phone turns upright -> onWon (the panel plays the end).
- * The layer has its own shadow root with the game styles; the HA sidebar is hidden while it is shown sideways (as in the games panel). */
+ * The layer has its own shadow root with the game styles; the HA sidebar is hidden while it is shown sideways (as in the games panel).
+ * #436 A4: the orientation from several signals, re-checked while a turning screen is shown (lib/orient.js), the layer pinned to the visible
+ * viewport, "Pokračovat" after a moment in both orientations near the top (as the Hlídka layer). */
 
 import { WEATHER_CSS, pauseWhenHidden, weatherOf } from "../lib/weather.js";
 import { h, icon } from "../lib/dom.js";
@@ -10,6 +12,7 @@ import { bgChain, npcUrl, castMember, stageAt } from "../lib/story.js";
 import { ClockSync } from "./lib/clocksync.js";
 import { CSS, CSS2 } from "./styles.js";
 import { mountDefendGate2 } from "./views/defend_gate_v2.js";
+import { TURN_SKIP_CSS, watchOrientation } from "./lib/orient.js";
 
 const LANDSCAPE = window.matchMedia("(orientation: landscape)");
 const ROTATE_MS = 1600;                  // the turning phone; then it goes on by itself once the phone is the right way (or by the button)
@@ -70,7 +73,7 @@ export function openSiegeGame(root, opts) {
   const host = h("div", { class: "siege-game", "data-siege": "" });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = ART_CSS + CSS + CSS2 + SIEGE_CSS + WEATHER_CSS;
+  style.textContent = ART_CSS + CSS + CSS2 + SIEGE_CSS + WEATHER_CSS + TURN_SKIP_CSS;
   pauseWhenHidden(shadow);
   const body = h("div", { class: "body" });
   const exitBtn = h("button", { class: "sg-x", "data-act": "siege-exit", "aria-label": "Odejít z bitvy", onclick: () => askLeave() }, icon("mdi:close", 28));
@@ -100,15 +103,17 @@ export function openSiegeGame(root, opts) {
 
   let mode = "rotate";                   // rotate -> lobby -> game -> (lost -> lobby) | won -> back -> done
   let run = null, unsub = null, closed = false, kioskWas = null, rotateTimer = 0, rotateReady = false;
+  const orient = watchOrientation(host, () => onOrient(), () => mode === "rotate" || mode === "back");    // #436 A4
+  const landscape = () => orient.landscape();
 
   const kiosk = () => {
-    const want = !closed && LANDSCAPE.matches && mode !== "back";
+    const want = !closed && landscape() && mode !== "back";
     if (want === (kioskWas !== null)) return;
     if (want) kioskWas = !!(opts.hass && opts.hass.kioskMode);
     window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: want ? true : kioskWas } }));
     if (!want) kioskWas = null;
   };
-  const onOrient = () => { kiosk(); if ((mode === "rotate" && rotateReady && LANDSCAPE.matches) || (mode === "back" && rotateReady && !LANDSCAPE.matches)) advance(); else render(); };
+  const onOrient = () => { kiosk(); if ((mode === "rotate" && landscape()) || (mode === "back" && rotateReady && !landscape())) advance(); else render(); };
   LANDSCAPE.addEventListener("change", onOrient);
 
   function startRotate(next) {
@@ -117,7 +122,7 @@ export function openSiegeGame(root, opts) {
     clearTimeout(rotateTimer);
     rotateTimer = setTimeout(() => {
       rotateReady = true;
-      const right = mode === "rotate" ? LANDSCAPE.matches : !LANDSCAPE.matches;
+      const right = mode === "rotate" ? landscape() : !landscape();
       if (right) advance();
       else render();
     }, ROTATE_MS);
@@ -225,11 +230,10 @@ export function openSiegeGame(root, opts) {
       join();
     }
     if (mode === "rotate" || mode === "back") {
-      const right = mode === "rotate" ? LANDSCAPE.matches : !LANDSCAPE.matches;
       body.replaceChildren(h("div", { class: "sg-screen", "data-id": mode === "rotate" ? "rotate" : "rotate-back" },
         h("div", { class: `sg-phone${mode === "back" ? " back" : ""}` }),
         h("h2", {}, mode === "rotate" ? "Otoč telefon na šířku" : "Otoč telefon na výšku"),            // #362 addendum 2: as everywhere
-        rotateReady && !right ? h("button", { class: "btn ghost", "data-act": "rotate-skip", onclick: () => advance() }, "Pokračovat") : null));
+        rotateReady ? h("button", { class: "btn ghost sg-skip", "data-act": "rotate-skip", onclick: () => advance() }, "Pokračovat") : null));
       return;
     }
     body.replaceChildren(lobbyView(s));
@@ -292,6 +296,7 @@ export function openSiegeGame(root, opts) {
     kiosk();
     clearTimeout(rotateTimer);
     LANDSCAPE.removeEventListener("change", onOrient);
+    orient.stop();
     document.removeEventListener("visibilitychange", onVisible);
     if (unsub) Promise.resolve(unsub).then((u) => u && u());
     host.remove();

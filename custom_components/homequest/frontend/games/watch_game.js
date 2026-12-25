@@ -6,7 +6,9 @@
  * The layer has its own shadow root with the game styles; the HA sidebar is hidden while it is shown sideways (as in the games panel).
  * #362 addendum 2 (owner 2026-12-18): leaving (Zpět after the result, Zpět in the lobby, the cross) on a phone still held sideways does not
  * jump back to the signpost: "Otoč telefon na výšku" (the mirror of the turning phone) first, the panel only once the phone is upright
- * ("Pokračovat" after a moment for a screen that cannot turn). */
+ * ("Pokračovat" after a moment for a screen that cannot turn).
+ * #436 A4 (owner 2026-12-22, iPhone: stuck after turning): the orientation from several signals, re-checked every 400 ms while a turning
+ * screen is shown (lib/orient.js), the layer pinned to the visible viewport, "Pokračovat" after a moment in BOTH orientations near the top. */
 
 import { WEATHER_CSS, pauseWhenHidden, weatherOf } from "../lib/weather.js";
 import { h, icon } from "../lib/dom.js";
@@ -15,6 +17,7 @@ import { ClockSync } from "./lib/clocksync.js";
 import { CSS } from "./styles.js";
 import { mountWallWatch, preloadWall } from "./views/wall_watch.js";
 import { PHONE_LANDSCAPE } from "../lib/upright.js";
+import { TURN_SKIP_CSS, watchOrientation } from "./lib/orient.js";
 
 const LANDSCAPE = window.matchMedia("(orientation: landscape)");
 const ROTATE_MS = 1600;
@@ -58,7 +61,7 @@ export function openWatchGame(root, opts) {
   const host = h("div", { class: "watch-game", "data-watch": "" });
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = ART_CSS + CSS + WATCH_CSS + WEATHER_CSS;
+  style.textContent = ART_CSS + CSS + WATCH_CSS + WEATHER_CSS + TURN_SKIP_CSS;
   pauseWhenHidden(shadow);
   const body = h("div", { class: "body" });
   const exitBtn = h("button", { class: "sg-x", "data-act": "watch-exit", "aria-label": "Odejít z hlídky", onclick: () => askLeave() }, icon("mdi:close", 28));
@@ -84,9 +87,13 @@ export function openWatchGame(root, opts) {
 
   let mode = "rotate";                   // rotate -> lobby -> game -> (again -> lobby) | back (addendum 2) -> out
   let run = null, unsub = null, closed = false, kioskWas = null, rotateTimer = 0, rotateReady = false, backTo = null;
+  // #436 A4: landscape from several signals, re-checked while a turning screen is shown; the layer follows the visible viewport
+  const orient = watchOrientation(host, () => onOrient(), () => mode === "rotate" || mode === "back");
+  const landscape = () => orient.landscape();
+  const phoneSide = () => PHONE_LANDSCAPE.matches && landscape();
 
   const kiosk = () => {
-    const want = !closed && LANDSCAPE.matches && mode !== "back";
+    const want = !closed && landscape() && mode !== "back";
     if (want === (kioskWas !== null)) return;
     if (want) kioskWas = !!(opts.hass && opts.hass.kioskMode);
     window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: want ? true : kioskWas } }));
@@ -94,8 +101,8 @@ export function openWatchGame(root, opts) {
   };
   const onOrient = () => {
     kiosk();
-    if (mode === "rotate" && rotateReady && LANDSCAPE.matches) advance();
-    else if (mode === "back" && !PHONE_LANDSCAPE.matches) out();
+    if (mode === "rotate" && landscape()) advance();               // #436 A4: as soon as it is sideways (no wait for the drawing)
+    else if (mode === "back" && !phoneSide()) out();
     else render();
   };
   LANDSCAPE.addEventListener("change", onOrient);
@@ -110,7 +117,7 @@ export function openWatchGame(root, opts) {
     mode = "back";
     rotateReady = false;
     clearTimeout(rotateTimer);
-    rotateTimer = setTimeout(() => { rotateReady = true; if (!PHONE_LANDSCAPE.matches) out(); else render(); }, ROTATE_MS);
+    rotateTimer = setTimeout(() => { rotateReady = true; if (!phoneSide()) out(); else render(); }, ROTATE_MS);
     render();
   }
   function out() {
@@ -124,7 +131,7 @@ export function openWatchGame(root, opts) {
     mode = "rotate";
     rotateReady = false;
     clearTimeout(rotateTimer);
-    rotateTimer = setTimeout(() => { rotateReady = true; if (LANDSCAPE.matches) advance(); else render(); }, ROTATE_MS);
+    rotateTimer = setTimeout(() => { rotateReady = true; if (landscape()) advance(); else render(); }, ROTATE_MS);
     render();
   }
 
@@ -192,7 +199,9 @@ export function openWatchGame(root, opts) {
           h("button", { class: "btn ghost", "data-act": "watch-done", onclick: () => back(opts.onClose) }, "Zpět"))];
     }
     const won = st.status === "won";
-    return [h("div", { class: "res-t", "data-id": "result", "data-status": st.status || "" }, won ? "Hradba ubráněna!" : "Skřeti přelezli hradbu"),
+    // #436 B5: the gate broken by the goblins' stamps has its own title (lost because every hero is out: as before)
+    const title = won ? "Hradba ubráněna!" : st.broken != null ? "Skřeti vylomili bránu!" : "Skřeti přelezli hradbu";
+    return [h("div", { class: "res-t", "data-id": "result", "data-status": st.status || "", "data-broken": String(st.broken != null) }, title),
       won ? null : h("div", {}, "Nevadí, nic jste neztratili. Zkuste to znovu!"),
       h("div", { class: "sg-row" },
         h("button", { class: "btn", "data-act": "watch-again", onclick: () => { stopRun(); mode = "lobby"; ctx.session = null; render(); join(); } }, "Znovu na hradby"),
@@ -212,7 +221,7 @@ export function openWatchGame(root, opts) {
     if (mode === "back") {
       body.replaceChildren(h("div", { class: "sg-screen", "data-id": "rotate-back" },
         h("div", { class: "sg-phone back" }), h("h2", {}, "Otoč telefon na výšku"),
-        rotateReady ? h("button", { class: "btn ghost", "data-act": "rotate-skip", onclick: () => out() }, "Pokračovat") : null));
+        rotateReady ? h("button", { class: "btn ghost sg-skip", "data-act": "rotate-skip", onclick: () => out() }, "Pokračovat") : null));
       return;
     }
     const s = ctx.session;
@@ -239,7 +248,7 @@ export function openWatchGame(root, opts) {
     if (mode === "rotate") {
       body.replaceChildren(h("div", { class: "sg-screen", "data-id": "rotate" },
         h("div", { class: "sg-phone" }), h("h2", {}, "Otoč telefon na šířku"),
-        rotateReady && !LANDSCAPE.matches ? h("button", { class: "btn ghost", "data-act": "rotate-skip", onclick: () => advance() }, "Pokračovat") : null));
+        rotateReady ? h("button", { class: "btn ghost sg-skip", "data-act": "rotate-skip", onclick: () => advance() }, "Pokračovat") : null));
       return;
     }
     body.replaceChildren(lobbyView(s));
@@ -295,6 +304,7 @@ export function openWatchGame(root, opts) {
     clearTimeout(rotateTimer);
     LANDSCAPE.removeEventListener("change", onOrient);
     PHONE_LANDSCAPE.removeEventListener("change", onOrient);
+    orient.stop();
     document.removeEventListener("visibilitychange", onVisible);
     if (unsub) Promise.resolve(unsub).then((u) => u && u());
     host.remove();

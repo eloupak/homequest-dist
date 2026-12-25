@@ -160,23 +160,51 @@ export function aimError(cfg, sx, sy, ax, ay, tx, ty) {
   return e * (180 / Math.PI);                                            // as Python math.degrees
 }
 
+/** #436 B7: the length of an arrow's way d units along its aim on the screen (units across; a level shot about d), as Python arrow_way. */
+export function arrowWay(cfg, ax, ay, d, n = 16) {
+  if (d <= 0) return 0;
+  const asp = aimAspect(cfg), ln = Math.sqrt(ax * ax + ay * ay) || 1, arc = cfg.arc ?? 0;
+  let out = 0, px = 0, py = 0;
+  for (let i = 1; i <= n; i++) {
+    const e = (d * i) / n, x = ((ax * e) / ln) * asp, y = (ay * e) / ln - (arc * e * e) / 1000000;
+    out += Math.hypot(x - px, y - py); px = x; py = y;
+  }
+  return out / asp;
+}
+/** #436 B7: ms of an arrow's flight to d units along its aim (by its way on the screen with cfg.arrow_screen), as Python arrow_land. */
+export function arrowLand(cfg, d, aim = null) {
+  const way = aim && cfg.arrow_screen ? arrowWay(cfg, aim[0], aim[1], d) : d;
+  return fdiv(Math.max(0, Math.trunc(way)) * (cfg.arrow_ms ?? 320), cfg.arrow_len ?? 1800);
+}
+
 export const goblinH = (cfg, spec) => fdiv(cfg.goblin_h * (kindOf(spec) === "big" ? cfg.big.size_pm : 1000), 1000);
 
 /** Who stands on the gate: one player always (addendum 4, single: only in the even rounds, else -1 = on the tower); two swap after every
- * round; a hero who is out leaves the gate to the other one. */
+ * round. #436 B3: a hero who is out does not hand the gate over (the gate stays empty until the swap); `out` kept for the callers. */
 export function gateLane(n, round, out = null, single = false) {
   if (n < 2) return single && round % 2 ? -1 : 0;
-  const base = round % 2 === 0 ? 1 : 0;
-  if (out && out[base] != null && out[1 - base] == null) return 1 - base;
-  return base;
+  return round % 2 === 0 ? 1 : 0;
 }
 
-/** Addendum 1: a goblin of a hero who is out that had not come yet when he went out stays away. */
-export function skipped(spec, out, roundStarts) {
-  const o = out && spec.lane < out.length ? out[spec.lane] : null;
-  if (o == null) return false;
-  const [tOut, rOut] = o;
-  return spec.round > rOut || (spec.round === rOut && (roundStarts[rOut] ?? 0) + spec.spawn > tOut);
+/** #436 B3: every goblin of the round comes, also those of a hero who is out (before: they stayed away). */
+export function skipped() { return false; }
+
+/** #436 B4: above the doors of the gate (stamp.door_dx from the gate player's place); the walk there from ledgeX (ms). As Python. */
+export const doorX = (cfg) => cfg.gate_x + ((cfg.stamp && cfg.stamp.door_dx) || 0);
+export const doorWalkMs = (cfg) => fdiv(Math.abs(doorX(cfg) - ledgeX(cfg)) * 1000, (cfg.stamp && cfg.stamp.walk_speed) || cfg.top_speed);
+/** #436 B4: the stamp times (past [T, ids] and the next) a goblin that got onto the undefended gate at doorT jumps for. */
+export function doorJumps(cfg, doorT, stamps, next) {
+  const ready = doorT + doorWalkMs(cfg) + cfg.stamp.jump_ms;
+  return [...(stamps || []).map((x) => x[0]), ...(next != null ? [next] : [])].filter((t) => t >= ready);
+}
+/** #436 B4: [phase, x, y] of a goblin on the undefended gate: "door" (walking above the doors / standing) or "stamp" (in the air of a jump
+ * that lands at a stamp time). 1:1 as Python door_pos. */
+export function doorPos(cfg, doorT, jumps, T) {
+  const st = cfg.stamp, x0 = ledgeX(cfg), x1 = doorX(cfg), y = cfg.wall_h + climbUp(cfg), walk = doorWalkMs(cfg);
+  if (T < doorT + walk) return ["door", x0 + fdiv((x1 - x0) * (T - doorT), Math.max(1, walk)), y];
+  const j = st.jump_ms;
+  for (const s of jumps) if (s - j <= T && T < s) { const num = T - (s - j); return ["stamp", x1, y + fdiv(st.jump_h * 4 * num * (j - num), j * j)]; }
+  return ["door", x1, y];
 }
 
 /** #362: where a hero's feet stand: on the top of the gate tower (gate_top) or of the round tower (tower_top), as in the picture; else the wall. */

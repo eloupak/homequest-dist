@@ -253,6 +253,13 @@ class HomeQuestPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    // #436 A4: a game layer left open when the panel goes away (another child's panel on the parent's phone) kept its orientation
+    // listeners and its kiosk mode on the page: close it (the child gets back into a running game when it opens the game again)
+    for (const k of ["_watchGame", "_siegeGame", "_huntGame"]) {
+      const layer = this[k];
+      this[k] = null;
+      if (layer && typeof layer.close === "function") { try { layer.close(); } catch (e) { /* already closed */ } }
+    }
     this._closeZoom(true);
     if (this._beat) { clearInterval(this._beat.id); document.removeEventListener("visibilitychange", this._beat.vis); this._beat = null; }   // #240
     this._vpOn = false;

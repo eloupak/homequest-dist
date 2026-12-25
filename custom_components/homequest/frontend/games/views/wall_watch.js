@@ -47,7 +47,14 @@
  * up onto it) instead of disappearing there (swapPath).
  *
  * #362 addendum 12 (owner 2026-12-20, two real phones): the other player's arrow flies its whole flight from when this phone sees it
- * (shotsNow: remoteShots), not from the server's shot time, which lay ~0.35-0.6 s back - a near hit was over before it arrived. */
+ * (shotsNow: remoteShots), not from the server's shot time, which lay ~0.35-0.6 s back - a near hit was over before it arrived.
+ *
+ * #436 (owner 2026-12-22): no hearts in the bar (A3; the lives stay in data-lives for the tests); a goblin at the living gate hero raises its
+ * club and strikes again every strike_ms (gateAttack, the server's at_gate); a hero who is out is off the wall until the swap and his child
+ * sees the game with "Odpočíváš. Vrátíš se při výměně stráží." (B3); on an undefended gate the goblins walk above the doors and jump on the
+ * server's common rhythm (doorPos), each stamp shakes the gate, throws dust and splinters and leaves the doors more damaged (cracks and
+ * holes drawn here, art.doors); the third: a big cloud of dust, the broken gate (the overlay bg_<art.gate_broken>[_snow] once it exists,
+ * preloaded with the wall), the result ~1.5 s later (B4, B5); the arrow flies at one speed on the screen along the way it is drawn (B7). */
 
 import { h } from "../../lib/dom.js";
 import { heroSpec } from "../../views/common.js";
@@ -55,7 +62,7 @@ import { findEntry, hasPose, poseGrip } from "../../lib/layers.js";
 import { bowArtPlace } from "../lib/scene.js";
 import { bgUrl } from "../../lib/story.js";
 import { ctxWeather, weatherLayer } from "../../lib/weather.js";
-import { arrowAt, bowAt, bowPose, gateLane, generate, goblinH, kindOf, pos, singleSwap, skipped, speedPm, standAt, standY, swapPath, swapTotal, throwTimes, timelineCheck, times } from "../lib/timeline_ww.js";
+import { arrowAt, arrowLand, bowAt, bowPose, doorJumps, doorPos, gateLane, generate, goblinH, kindOf, pos, singleSwap, speedPm, standAt, standY, swapPath, swapTotal, throwTimes, timelineCheck, times } from "../lib/timeline_ww.js";
 
 export const WW_CSS = `
 .ww { position: absolute; inset: 0; display: flex; flex-direction: column; background: #8fc0ea; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -79,9 +86,10 @@ export const WW_CSS = `
 @keyframes ww-hurt-blink { 0%, 22%, 44%, 66%, 88% { opacity: 1; } 11%, 33%, 55%, 77% { opacity: .25; } }
 @keyframes ww-hurt-stagger { 0%, 100% { translate: 0 0; rotate: 0deg; } 30% { translate: -9% 0; rotate: -12deg; } 65% { translate: 4% 0; rotate: 6deg; } }
 .ww-hero.hurt .ww-pose.on { filter: drop-shadow(0 0 calc(var(--hs, 80px) * .06) #e0332b) sepia(1) saturate(4) hue-rotate(-35deg); }
-.ww-top [data-id="ww-lives"] { color: #c0392b; letter-spacing: .08em; white-space: nowrap; }
-.ww-top [data-id="ww-lives"].lost { animation: ww-lives-pop .45s ease-out 2; }
-@keyframes ww-lives-pop { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.35); } }
+.ww-top [data-id="ww-lives"] { display: none; }
+.ww-rest { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5; pointer-events: none;
+  padding: 8px 16px; border-radius: 12px; background: #1c1a2ee0; color: #fff; font-weight: 800; font-size: 17px; text-align: center; white-space: nowrap; }
+.ww-rest[hidden] { display: none; }
 .ww-hero .ww-stars { position: absolute; left: 30%; top: 2%; width: 40%; text-align: center; font-size: calc(var(--hs, 80px) * .16); display: none; }
 .ww-hero.stun .ww-stars { display: block; }
 .ww-hero .ww-flip { position: absolute; inset: 0; transform-origin: 50% 94%; transition: transform .12s; }
@@ -118,6 +126,9 @@ const GOBLIN_ART = { walk_a: "goblin_basic_walk_a", walk_b: "goblin_basic_walk_b
 // last STRIKE_MS of it; after the server's `passed` the hero is hurt (HURT_MS) and the goblin falls off the wall (FALL_MS). Nobody on
 // the gate (one player on the tower): it runs off past the gate tower instead (RUNOFF_PAST units beyond gate_x, top_speed).
 const RAISE_MS = 600, STRIKE_MS = 250, HURT_MS = 900, RUNOFF_PAST = 420;
+// #436 B5: a stamp on the doors - the gate shakes SHAKE_MS, dust and splinters fly DUST_MS; the third: the cloud, the broken gate from
+// BROKEN_SHOW_MS, the result at BROKEN_RESULT_MS after it
+const SHAKE_MS = 320, DUST_MS = 900, BROKEN_SHOW_MS = 650, BROKEN_RESULT_MS = 1500;
 
 /** The pictures of the game from the art manifest (ctx.stage.ix): {sprites: {key: url}, ladder: url|null}; nothing without art. */
 export function wallArt(ctx) {
@@ -204,7 +215,40 @@ export function preloadWall(ctx, cfg) {
   const pics = wallArt(ctx);
   for (const url of Object.values(pics.sprites)) spriteImage(url);
   if (pics.ladder) spriteImage(pics.ladder);
+  preloadBroken(ctx, cfg);
   return loadWallBg(wallBgCandidates(ctx, cfg));
+}
+
+/** #436 B5: the broken gate overlay (one transparent picture in the coordinates of the wall picture), loaded with the wall; missing = the
+ * dust stays (no broken image: it is drawn on the canvas only once loaded). */
+export function preloadBroken(ctx, cfg) {
+  const id = cfg.art && cfg.art.gate_broken;
+  return id ? loadWallBg(wallBgCandidates(ctx, { art: { bg: id } })) : null;
+}
+
+/** #436 B5: the doors of the gate in a picture of art.front.size (art.doors: [x0, y0, x1, y1] px, `arch` px the arch's top above the sides),
+ * on a frame D of wallFit -> {x, y, w, h, arch} in px of the stage. Pure: tested in node. */
+export function doorRect(art, D) {
+  const d = art && art.doors;
+  if (!d || !D || !d.rect) return null;
+  const [fw, fh] = (art.front && art.front.size) || [1536, 1024], kx = D.dw / fw, ky = D.dh / fh;
+  const [x0, y0, x1, y1] = d.rect;
+  return { x: D.left + x0 * kx, y: D.top + y0 * ky, w: (x1 - x0) * kx, h: (y1 - y0) * ky, arch: (d.arch || 0) * ky };
+}
+
+/** #436 B5: the damage drawn on the doors after n stamps (0..hp-1): cracks [[fx, fy]...] and holes (polygons) in fractions of the doors.
+ * More stamps add to it. Pure: tested in node. */
+export function doorDamage(n) {
+  const cracks = [], holes = [];
+  if (n >= 1) {
+    cracks.push([[0.5, 0.32], [0.44, 0.45], [0.47, 0.56], [0.4, 0.7]], [[0.5, 0.5], [0.58, 0.6], [0.55, 0.72]]);
+    holes.push([[0.3, 0.62], [0.36, 0.58], [0.39, 0.66], [0.33, 0.7]]);
+  }
+  if (n >= 2) {
+    cracks.push([[0.22, 0.3], [0.3, 0.42], [0.26, 0.52], [0.31, 0.63]], [[0.72, 0.36], [0.66, 0.48], [0.7, 0.6], [0.64, 0.8]], [[0.5, 0.78], [0.42, 0.88], [0.46, 0.98]]);
+    holes.push([[0.56, 0.4], [0.64, 0.37], [0.66, 0.47], [0.6, 0.52], [0.55, 0.47]], [[0.18, 0.82], [0.27, 0.8], [0.25, 0.92], [0.17, 0.95]]);
+  }
+  return { cracks, holes };
 }
 
 /** Addendum 8 (tests): empty the caches. */
@@ -266,10 +310,14 @@ export function goblinPose(art, ph, t, kind = "basic", stepMs = 260) {
 
 /** Addendum 11: the attack of a goblin standing at the gate player (phase "gate" from gateAt): the server lets it past at the first step
  * hit_ms after the step it got there (engine_ww `_step`). -> {passT, pose: null | "raise" | "strike"} at T. Pure: tested in node. */
-export function gateAttack(cfg, gateAt, T) {
-  const step = cfg.step_ms || 50, since = Math.ceil(gateAt / step) * step, passT = since + (cfg.hit_ms || 0);
-  if (T < passT - RAISE_MS) return { passT, pose: null };
-  return { passT, pose: T < passT - STRIKE_MS ? "raise" : "strike" };
+export function gateAttack(cfg, gateAt, T, since = null) {
+  const step = cfg.step_ms || 50, s0 = since ?? Math.ceil(gateAt / step) * step, passT = s0 + (cfg.hit_ms || 0);
+  // #436 B2: it stays and strikes again every strike_ms (each blow at passT + k * strike_ms; after one the club comes down shortly)
+  const every = cfg.strike_ms || 0, rel = T - passT;
+  const k = !every || rel <= 150 ? 0 : Math.ceil((rel - 150) / every);
+  const due = passT + k * every, d = due - T;
+  if (d > RAISE_MS) return { passT, due, pose: null };
+  return { passT, due, pose: d > STRIKE_MS ? "raise" : "strike" };
 }
 
 /** Addendum 11: a goblin the server let past, dT after it was seen as passed: falls off the wall away from the hero (a hero on the gate)
@@ -293,6 +341,29 @@ export function arrowPath(cfg, hx, hy, ax, ay, d) {
   const head = arrowAt(cfg, hx, hy, ax, ay, d);
   const angle = Math.atan2(ay / ln - (2 * (cfg.arc ?? 0) * d) / 1000000, ax / ln);
   return { head, angle, at: (e) => arrowAt(cfg, hx, hy, ax, ay, e) };
+}
+
+/** #436 B7: the distance along the aim (units) whose flight time (arrowLand by the way on the screen) is ms - the inverse of the server's
+ * land for a hit (bisection; without arrow_screen the old linear rule). Pure: tested in node. */
+export function hitWay(cfg, ax, ay, ms, alen = cfg.arrow_len || 1800, ams = cfg.arrow_ms || 320) {
+  if (!cfg.arrow_screen) return (ms * alen) / ams;
+  let lo = 0, hi = alen * 4;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (arrowLand(cfg, mid, [ax, ay]) < ms) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+/** #436 B7: the distance d along a drawn way P(d) -> [px, py] (0..Lend) at which the drawn length is the fraction f of the whole: the
+ * arrow moves at one speed on the screen, the bend to its goblin included. Pure: tested in node. */
+export function evenAlong(P, Lend, f, n = 32) {
+  if (!(Lend > 0)) return 0;
+  const cum = [0];
+  let prev = P(0);
+  for (let i = 1; i <= n; i++) { const q = P((Lend * i) / n); cum.push(cum[i - 1] + Math.hypot(q[0] - prev[0], q[1] - prev[1])); prev = q; }
+  const want = f * cum[n];
+  for (let i = 1; i <= n; i++) {
+    if (cum[i] >= want) { const seg = cum[i] - cum[i - 1] || 1; return (Lend * (i - 1 + (want - cum[i - 1]) / seg)) / n; }
+  }
+  return Lend;
 }
 
 /** Addendum 2: the points (px) of the aim line along the same arc: n + 1 points over `len` units, mapped by map.sx / map.sy. */
@@ -409,9 +480,10 @@ export function mountWallWatch(ctx, host) {
     ctx.winTest ? h("button", { class: "btn", "data-act": "win-test", onclick: (e) => { e.currentTarget.disabled = true; ctx.winTest(); } }, "Vyhrát") : null);
   const swing = myLane >= 0 ? h("button", { class: "ww-swing", "data-act": "swing", "aria-label": "Švih" }, "Švih") : null;
   const ann = h("div", { class: "ww-ann", "data-id": "ww-ann" });
+  const rest = h("div", { class: "ww-rest", "data-id": "ww-rest", hidden: "" }, "Odpočíváš. Vrátíš se při výměně stráží.");   // #436 B3
   const over = h("div", { class: "ww-over", "data-id": "ww-over" });
   const style = h("style", {}, WW_CSS);
-  const stage = h("div", { class: "ww-stage" }, canvas, heroLayer, fgCanvas, weatherLayer(h, ctxWeather(ctx)), ann);   // #344: falling snow / rain over the wall
+  const stage = h("div", { class: "ww-stage" }, canvas, heroLayer, fgCanvas, weatherLayer(h, ctxWeather(ctx), "wx-game"), ann, rest);   // #344: falling snow / rain over the wall
   const root = h("div", { class: "ww", "data-game": "wall_watch", "data-lane": String(myLane), "data-bg": "loading" }, style, hud, stage, swing, over);
   host.replaceChildren(root);
   const g = canvas.getContext("2d");
@@ -435,6 +507,8 @@ export function mountWallWatch(ctx, host) {
   if (bgEntry.state === "ok") { M.bg = bgEntry.img; M.snow = bgEntry.bg.endsWith("_snow"); M.bgAt = 0; bgState = "ok"; root.dataset.bg = bgEntry.bg; }
   else if (bgEntry.state === "failed") { bgState = "failed"; root.dataset.bg = "shapes"; }
   else { root.dataset.bg = "loading"; bgEntry.subs.add(onBg); }
+  const brokenEntry = preloadBroken(ctx, cfg);                  // #436 B5: the broken gate overlay (summer / snow), when it exists
+  const brokenPic = () => (brokenEntry && brokenEntry.state === "ok" ? brokenEntry.img : null);
 
   if (ctx.stage && ctx.stage.begin) ctx.stage.begin("games");
   const heroes = s.players.map((p, i) => {
@@ -544,21 +618,22 @@ export function mountWallWatch(ctx, host) {
   function shotsNow(S, T) {
     const srv = S.shots || [], res = [], claimed = new Set();
     const AMS = cfg.arrow_ms || 320;
-    for (let i = mine.length - 1; i >= 0; i--) if (T - mine[i].t > AMS + 3000) mine.splice(i, 1);
+    const miss = (ax, ay) => arrowLand(cfg, cfg.arrow_len || 1800, [ax, ay]) || AMS;      // #436 B7: a miss by its way on the screen
+    for (let i = mine.length - 1; i >= 0; i--) if (T - mine[i].t > 3 * AMS + 3000) mine.splice(i, 1);
     for (const l of mine) {
       // addendum 9: the server records a shot at its step (t - t % step_ms, so up to a step EARLIER than the release); add. 5 looked
       // only later and mostly drew the server's arrow a second time just ahead of mine
       const x = srv.find((y, j) => !claimed.has(j) && y[1] === l.lane && y[2] === l.ax && y[3] === l.ay && y[0] === l.t - (l.t % STEP));
       if (x) claimed.add(srv.indexOf(x));
       const hit = x ? x[4] : "", land = x ? x[5] : 0;
-      res.push({ t0: l.t, dur: hit && land ? Math.max(1, land - l.t) : AMS, lane: l.lane, ax: l.ax, ay: l.ay, hit, land, sT: x ? x[0] : l.t });
+      res.push({ t0: l.t, dur: hit && land ? Math.max(1, land - l.t) : miss(l.ax, l.ay), lane: l.lane, ax: l.ax, ay: l.ay, hit, land, sT: x ? x[0] : l.t });
     }
     srv.forEach((x, j) => {
       if (claimed.has(j)) return;
       const key = x.slice(0, 4).join(",");
       if (!remoteShots.has(key) && T - x[0] <= LATE) {
         const hit = x[4], land = x[5];
-        remoteShots.set(key, { t0: Math.max(x[0], T), dur: hit && land ? Math.max(1, land - x[0]) : AMS, lane: x[1], ax: x[2], ay: x[3], hit, land, sT: x[0] });
+        remoteShots.set(key, { t0: Math.max(x[0], T), dur: hit && land ? Math.max(1, land - x[0]) : miss(x[2], x[3]), lane: x[1], ax: x[2], ay: x[3], hit, land, sT: x[0] });
       }
     });
     for (const [key, a] of remoteShots) {
@@ -664,6 +739,87 @@ export function mountWallWatch(ctx, host) {
       if (right) g.drawImage(im, iw - sw, 0, sw, ih, -bw, D.top, bw, D.dh);
       else g.drawImage(im, 0, 0, sw, ih, 0, D.top, bw, D.dh);
       g.restore();
+    }
+  }
+
+  /* #436 B5: the doors under the stamps. Each stamp shakes them (the doors' part of the picture drawn again, offset), the damage so far is
+   * drawn on them (cracks, holes: doorDamage), the third breaks them: from BROKEN_SHOW_MS the overlay of the broken gate when it is loaded. */
+  function doorBox() {
+    if (M.bg && M.draw) return doorRect(art, M.draw);
+    // the shapes (no picture): the iron-bound gate of drawShapes
+    const xg = sx(cfg.gate_x), k = M.ky * 2.2, gw = 150 * k;
+    return { x: xg - gw * 0.28, y: M.gy - 70 * k, w: gw * 0.56, h: 70 * k, arch: 0 };
+  }
+  function doorPath(c, R) {
+    c.beginPath();
+    if (R.arch > 0) {
+      c.moveTo(R.x, R.y + R.h); c.lineTo(R.x, R.y + R.arch);
+      c.quadraticCurveTo(R.x + R.w / 2, R.y - R.arch, R.x + R.w, R.y + R.arch);
+      c.lineTo(R.x + R.w, R.y + R.h); c.closePath();
+    } else c.rect(R.x, R.y, R.w, R.h);
+  }
+  function stampsAt(S, T) { return (S.stamps || []).filter((x) => x[0] <= T); }
+  function drawDoors(T, S) {
+    const R = doorBox(), done = stampsAt(S, T);
+    root.dataset.damage = String(done.length);
+    if (!R || !done.length) return;
+    const last = done[done.length - 1][0], hp = (cfg.stamp && cfg.stamp.hp) || 3;
+    const broken = S.broken != null && T >= S.broken;
+    if (broken && T - S.broken >= BROKEN_SHOW_MS && brokenPic() && M.draw) {
+      g.drawImage(brokenPic(), M.draw.left, M.draw.top, M.draw.dw, M.draw.dh);
+      root.dataset.broken = "overlay";
+      return;
+    }
+    if (broken) root.dataset.broken = "dust";
+    const dt = T - last;
+    if (dt < SHAKE_MS && M.bg && M.pic) {                                    // the doors shake: their part of the picture again, offset
+      const a = Math.sin((dt / SHAKE_MS) * Math.PI * 7) * (1 - dt / SHAKE_MS) * Math.max(2, R.w * 0.02);
+      const kx = M.bg.naturalWidth / M.pic.dw, ky = M.bg.naturalHeight / M.pic.dh;
+      g.save(); doorPath(g, R); g.clip();
+      g.drawImage(M.bg, (R.x - M.pic.left) * kx, (R.y - R.arch - M.pic.top) * ky, R.w * kx, (R.h + R.arch) * ky, R.x + a, R.y - R.arch + Math.abs(a) * 0.3, R.w, R.h + R.arch);
+      g.restore();
+    }
+    const dmg = doorDamage(Math.min(done.length, hp - 1));
+    const P = ([fx, fy]) => [R.x + fx * R.w, R.y + fy * R.h];
+    g.save(); doorPath(g, R); g.clip();
+    for (const hole of dmg.holes) {                                         // splinters missing: the dark inside with a light broken edge
+      g.beginPath(); hole.forEach((q, i) => { const [x, y] = P(q); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath();
+      g.fillStyle = "#1c0f06"; g.fill(); g.strokeStyle = "#e9c48a"; g.lineWidth = Math.max(1.5, R.w * 0.012); g.stroke();
+    }
+    g.strokeStyle = "#24130799"; g.lineWidth = Math.max(1.5, R.w * 0.014); g.lineCap = "round"; g.lineJoin = "round";
+    for (const c of dmg.cracks) { g.beginPath(); c.forEach((q, i) => { const [x, y] = P(q); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); }
+    g.restore();
+  }
+  /** #436 B5: dust and splinters of each stamp (fixed per stamp, no state), the big cloud of the third (over the doors until the result
+   * when there is no overlay of the broken gate). */
+  function drawDust(T, S) {
+    const R = doorBox();
+    if (!R) return;
+    for (const [t0] of stampsAt(S, T)) {
+      const dt = T - t0, big = S.broken != null && t0 === S.broken;
+      const life = big ? (brokenPic() ? BROKEN_SHOW_MS + 700 : 1e9) : DUST_MS;
+      if (dt < 0 || dt > life) continue;
+      const cx = R.x + R.w / 2, cy = R.y + R.h * 0.35, u = R.w;
+      const n = big ? 16 : 7;
+      for (let i = 0; i < n; i++) {                                         // soft puffs, growing and fading
+        const a = (i * 2.399) % (Math.PI * 2), sp = 0.25 + ((i * 37) % 10) / 20;
+        const f = Math.min(1, dt / (big ? 900 : DUST_MS));
+        const r = u * (big ? 0.28 + 0.22 * f : 0.12 + 0.16 * f) * (0.7 + ((i * 13) % 7) / 14);
+        const x = cx + Math.cos(a) * u * sp * f * (big ? 0.6 : 0.9), y = cy + Math.sin(a) * u * sp * f * 0.35 + (big ? R.h * 0.25 * ((i % 3) - 0.5) : -u * 0.1 * f);
+        const al = big ? (brokenPic() ? Math.max(0, Math.min(0.85, (life - dt) / 700)) : 0.85) * Math.min(1, dt / 150) : 0.55 * (1 - f);
+        const gr = fg.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(214,190,150,${al})`); gr.addColorStop(1, "rgba(214,190,150,0)");
+        fg.fillStyle = gr; fg.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      if (dt < 700) {                                                        // wooden splinters flying out with gravity
+        const f = dt / 1000;
+        fg.fillStyle = "#9a6433";
+        for (let i = 0; i < (big ? 14 : 8); i++) {
+          const a = -Math.PI * (0.1 + (0.8 * i) / (big ? 13 : 7)), v = u * (1.1 + (i % 3) * 0.35);
+          const x = cx + Math.cos(a) * v * f, y = cy + Math.sin(a) * v * f + 0.5 * u * 6 * f * f;
+          fg.save(); fg.translate(x, y); fg.rotate(i + dt / 90); fg.fillRect(-u * 0.035, -u * 0.008, u * 0.07, u * 0.016); fg.restore();
+        }
+      }
     }
   }
 
@@ -822,8 +978,8 @@ export function mountWallWatch(ctx, host) {
       if (T < t0 || T > t0 + end) continue;
       const [hx, hy] = bowAt(cfg, ...heroPos(lane, t0), ax, ay);           // addendum 10: from the bow of the pose for this aim
       // a hit: the way to the goblin as the server measured it (from its shot time), flown from the local start until land
-      const Lend = hit && land ? ((land - sT) * ALEN) / AMS : ALEN;
-      const L = hit && land ? (Lend * (T - t0)) / end : (ALEN * (T - t0)) / AMS;
+      // the way to the goblin as the server measured it along the aim (its land is by the way on the screen, #436 B7): found back here
+      const Lend = hit && land ? hitWay(cfg, ax, ay, land - sT, ALEN, AMS) : ALEN;
       // addendum 5: the hit goblin walks on until the arrow gets to it, so the arrow's end bends gently to where it is then (homing)
       let off = [0, 0];
       const sp = hit && land ? specs.find((x) => x.id === hit) : null;
@@ -832,8 +988,10 @@ export function mountWallWatch(ctx, host) {
         const E = arrowAt(cfg, hx, hy, ax, ay, Lend), G = [gx, gy + goblinH(cfg, sp) / 2];
         if (Math.hypot(G[0] - E[0], G[1] - E[1]) < 600) off = [G[0] - E[0], G[1] - E[1]];
       }
-      const A = arrowPath(cfg, hx, hy, ax, ay, L);
+      const A = arrowPath(cfg, hx, hy, ax, ay, Lend);
       const P = (d) => { const [x, y] = A.at(d), k = Lend > 0 ? Math.min(1, d / Lend) ** 2 : 0; return [sx(x + off[0] * k), sy(y + off[1] * k)]; };
+      // #436 B7: one speed on the screen along the way as it is drawn (the bend included): the drawn length grows evenly with the time
+      const L = evenAlong(P, Lend, Math.max(0, Math.min(1, (T - t0) / end)));
       const [hx2, hy2] = P(L);
       // addendum 9: the arrow's length on the screen is art.arrow at the hero's scale (M.ky; across the scene units are narrower, M.kx),
       // so it is about 0.57 of the hero whichever way it flies: px per unit along the arc here -> how far back its tail is
@@ -934,7 +1092,7 @@ export function mountWallWatch(ctx, host) {
   let livesShown = "";
   function drawLives(S, T) {
     const max = cfg.lives || 0, l = myLane >= 0 && Array.isArray(S.lives) ? S.lives[myLane] : null;
-    livesTxt.hidden = l == null || !max;
+    livesTxt.hidden = true;                                                  // #436 A3: no hearts (as Obrana brány); the tests read data-lives
     livesTxt.dataset.lives = String(l ?? "");
     if (l == null) return;
     const txt = "❤".repeat(Math.max(0, l)) + "♡".repeat(Math.max(0, max - l));
@@ -960,6 +1118,7 @@ export function mountWallWatch(ctx, host) {
     trackPassed(S, T);
     g.clearRect(0, 0, W, H);
     drawScene();
+    drawDoors(T, S);
     const start = S.round_starts[S.round] ?? 0;
     const out = outAt(S, T);
     const seenKinds = new Set();
@@ -968,23 +1127,25 @@ export function mountWallWatch(ctx, host) {
       const pa = passedAt.get(sp.id);                                         // addendum 11: let past - its blow / fall / run off
       if (sp.round !== S.round && !(S.dead[sp.id] && T - fallAt(S.dead[sp.id]) < FALL_MS) && !(pa && T - pa.T < 4000)) continue;
       if (pa) { const k = drawPassed(sp, pa, T, out); if (k) seenKinds.add(k); continue; }
-      if (S.passed.includes(sp.id) || skipped(sp, out, S.round_starts)) continue;
+      if ((S.passed || []).includes(sp.id)) continue;
       const kind = kindOf(sp);
       const spm = speedPm(cfg, s.players, sp);
       const rs = S.round_starts[sp.round] ?? start;
       const d = S.dead[sp.id];
       const at = d ? Math.min(T, fallAt(d)) : T;                              // addendum 5: a hit one walks on until the arrow gets there
       const hits = (S.hits || {})[sp.id] || [];
-      const [ph, x, y] = pos(cfg, sp, rs, spm, at, hits);
+      let [ph, x, y] = pos(cfg, sp, rs, spm, at, hits);
+      const doorT = (S.door || {})[sp.id];
+      if (ph === "gate" && doorT != null && cfg.stamp) [ph, x, y] = doorPos(cfg, doorT, doorJumps(cfg, doorT, S.stamps, S.stamp_next), at);   // #436 B4
       if (ph === "wait") continue;
       seenKinds.add(`${kind}:${ph}`);
-      if (kind === "basic" && ["build", "climb", "top", "scale", "ledge", "gate"].includes(ph)) {    // the ladder (grows while it is put up)
+      if (kind === "basic" && ["build", "climb", "top", "scale", "ledge", "gate", "door", "stamp"].includes(ph)) {    // the ladder (grows while it is put up)
         const tm = times(cfg, sp, rs, spm);
         const top = ph === "build" ? cfg.wall_h * Math.max(0.15, (at - tm.ladder) / Math.max(1, tm.up - tm.ladder)) : cfg.wall_h;
         drawLadder(sx(sp.ladder), top);
       }
       // facing: on the ground towards its ladder, on the wall towards the gate, a thrower towards its hero
-      let face = ph === "run" ? -sp.side : ["top", "scale", "ledge", "gate"].includes(ph) ? Math.sign(cfg.gate_x - x) || -1 : -sp.side;
+      let face = ph === "run" ? -sp.side : ["top", "scale", "ledge", "gate", "door", "stamp"].includes(ph) ? Math.sign(cfg.gate_x - x) || -1 : -sp.side;
       if (ph === "stand" || ph === "windup") face = Math.sign(heroPos(n < 2 || !out[sp.lane] ? Math.min(sp.lane, n - 1) : 1 - sp.lane, T)[0] - x) || 1;
       if (d && T >= fallAt(d)) {
         const f = Math.min(1, (T - fallAt(d)) / FALL_MS);
@@ -996,15 +1157,19 @@ export function mountWallWatch(ctx, host) {
       let windupF = 1;
       if (ph === "windup") { const th = throwTimes(cfg, sp, rs, spm); windupF = ((at - th.first) % th.interval) / th.windup; }
       let gph = ph, gx = x;
-      if (ph === "gate" && !isHeld && gateOf(sp.round, out) >= 0) {             // addendum 11: the club up, then the blow at the gate hero
-        const A = gateAttack(cfg, times(cfg, sp, rs, spm).gate, at);
+      const gl = gateOf(sp.round, out);
+      if (ph === "gate" && !isHeld && gl >= 0 && !out[gl]) {                     // addendum 11: the club up, then the blow at the gate hero
+        const A = gateAttack(cfg, times(cfg, sp, rs, spm).gate, at, (S.at_gate || {})[sp.id]);   // #436 B2: again every strike_ms
         if (A.pose) { gph = A.pose; seenKinds.add(`${kind}:${gph}`); if (A.pose === "strike") gx = x + face * 18; }
       }
+      if (ph === "door") face = Math.sign(cfg.gate_x - x) || (cfg.gate_x < 0 ? 1 : -1);   // above the doors: it looks at the tower side
+      if (ph === "stamp") gph = "jump";
       drawGoblin(gx, y, gph, at, face, { kind, held: isHeld, flash: isHeld && Math.floor((T - last) / 110) % 2 === 0, windupF });   // a hit one stands still
     }
     root.dataset.kinds = [...seenKinds].sort().join(" ");
     placeHeroes(T, S);
     drawFront(T, S);
+    drawDust(T, S);
     sounds(S, T);
     roundTxt.textContent = `Kolo ${Math.min(S.round + 1, cfg.rounds.length)}/${cfg.rounds.length}`;
     drawLives(S, T);
@@ -1015,13 +1180,19 @@ export function mountWallWatch(ctx, host) {
     root.dataset.round = String(S.round);
     root.dataset.stun = String(stunned);
     ann.textContent = T < 0 ? `${Math.ceil(-T / 1000)}` : S.round > 0 && T < start ? "Výměna stráží!" : mismatch ? "Jiná osa než server!" : "";
-    // the result: when the game finished, or (addendum 1) when my hero ran out of lives while the other one plays on
-    const mineOut = myLane >= 0 && !!out[myLane] && s.phase !== "finished";
-    const key = s.phase === "finished" ? S.status : mineOut ? "out" : "";
+    // #436 B3: my hero is out while the game runs: the game stays, with a short line (he comes back at the guard swap)
+    const mineOut = myLane >= 0 && !!out[myLane] && s.phase !== "finished" && S.status === "running";
+    rest.hidden = !mineOut;
+    root.dataset.rest = String(mineOut);
+    // the result when the game finished; #436 B5: a broken gate first shows its dust and the broken doors (BROKEN_RESULT_MS)
+    const wait = S.broken != null && T < S.broken + BROKEN_RESULT_MS;
+    const key = s.phase === "finished" && !wait ? `${S.status}${S.broken != null ? ":broken" : ""}` : "";
     if (key !== lastOver) {
       lastOver = key;
       over.classList.toggle("on", !!key);
-      over.replaceChildren(...(key ? (ctx.resultView ? ctx.resultView(ctx, s, stats, { out: mineOut }) : resultNodes(ctx, s, stats)) : []));
+      // #436 A2: a result view may hold null items (left out), never printed as text
+      const nodes = key ? (ctx.resultView ? ctx.resultView(ctx, s, stats, { broken: S.broken != null }) : resultNodes(ctx, s, stats)) : [];
+      over.replaceChildren(...nodes.filter((x) => x != null && x !== false));
     }
   }
   raf = requestAnimationFrame(frame);
@@ -1040,7 +1211,7 @@ function med(a) { if (!a.length) return null; const b = [...a].sort((x, y) => x 
 function resultNodes(ctx, s, stats) {
   const st = s.state;
   // running = my hero ran out of lives while the other one plays on (addendum 1)
-  const title = st.status === "won" ? "Hradba ubráněna!" : st.status === "lost" || st.status === "running" ? "Skřeti přelezli hradbu" : "Hra přerušena";
+  const title = st.status === "won" ? "Hradba ubráněna!" : st.broken != null ? "Skřeti vylomili bránu!" : st.status === "lost" || st.status === "running" ? "Skřeti přelezli hradbu" : "Hra přerušena";
   const per = s.players.map((p, i) => `${p.name}: ${st.kills ? st.kills[i] : 0}`);
   const ok = stats.acks.filter((a) => a.ok);
   return [h("div", { class: "res-t", "data-id": "result", "data-status": st.status }, title),

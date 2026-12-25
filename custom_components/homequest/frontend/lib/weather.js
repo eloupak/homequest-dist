@@ -24,11 +24,17 @@ export function snowChain(chain, snow) {
   return chain.flatMap((id) => (/_snow$/.test(id) ? [id] : [`${id}_snow`, id]));
 }
 
-/** The animated layer over a fortress picture (none = null). Never catches touches; still under prefers-reduced-motion (CSS). */
+/** #436 A1: the clouds of mist (strips across the whole width, each with its soft cloud, drifting sideways at its own height and speed). */
+export const FOG_CLOUDS = 10;
+
+/** The animated layer over a fortress picture (none = null). Never catches touches; still under prefers-reduced-motion (CSS).
+ * #436 A1 (owner 2026-12-22): fog = a few soft clouds drifting sideways with clear gaps (no veil over the whole picture); cls "wx-game" =
+ * fainter and mostly high up (the games: goblins, heroes and arrows stay easy to see). */
 export function weatherLayer(h, w, cls = "") {
   if (!w || !w.effect) return null;
   const el = h("div", { class: `wx wx-${w.effect} ${cls}`.trim(), "data-weather": w.effect, "aria-hidden": "true" });
-  if (w.effect !== "fog") el.append(h("i", { class: "wx-a" }), h("i", { class: "wx-b" }));
+  if (w.effect === "fog") for (let i = 1; i <= FOG_CLOUDS; i++) el.append(h("i", { class: `wx-c wx-c${i}` }));
+  else el.append(h("i", { class: "wx-a" }), h("i", { class: "wx-b" }));
   return el;
 }
 
@@ -46,11 +52,37 @@ export const WEATHER_CSS = `
 .wx-rain .wx-b { background-image: linear-gradient(170deg, transparent 0 46%, #e6eef8c0 47% 49%, transparent 50%); background-size: 63px 110px; background-position: 20px 30px;
   --wx-d: 110px; --wx-t: .26s; }
 .wx-rain { background: #2a3a5022; }
-.wx-fog { background: linear-gradient(#c9cfd6a0, #d9dde2c8 55%, #e4e7eaa8); animation: wx-fog 14s ease-in-out infinite alternate; }
-.wx-paused i, .wx-paused.wx-fog { animation-play-state: paused; }
+/* #436 A1: fog = soft clouds of mist. Each strip is as wide as the picture and holds one cloud (three overlapping soft ellipses, no blur
+   filter); it moves by transform from fully off the left edge to fully off the right one, so the loop has no visible jump. The picture keeps
+   its colours between them.
+   #476 (2026-12-25): 10 clouds, twice as wide (48-68 % of the picture), ~1.8x as high. 5 height lanes of 2 clouds: the two of a lane
+   share the speed and are half a loop (one picture width) apart, so each lane always shows about one cloud and the clouds never pile up
+   into a veil (worst moment over an hour on a mid-grey picture ~34 % clear, the story art 55-80 %). Games: the lanes high, opacity x .45. */
+.wx-fog { background: none; }
+.wx-fog .wx-c { position: absolute; left: 0; width: 100%; top: var(--y); height: var(--h); opacity: var(--o); will-change: transform;
+  background-image: radial-gradient(closest-side, rgba(238, 241, 245, .95), rgba(238, 241, 245, .6) 55%, rgba(238, 241, 245, 0)),
+    radial-gradient(closest-side, rgba(242, 245, 248, .9), rgba(242, 245, 248, .5) 55%, rgba(242, 245, 248, 0)),
+    radial-gradient(closest-side, rgba(232, 236, 241, .85), rgba(232, 236, 241, .45) 55%, rgba(232, 236, 241, 0));
+  background-repeat: no-repeat; background-size: var(--w) 100%, calc(var(--w) * .7) 75%, calc(var(--w) * .6) 65%;
+  background-position: var(--x) 50%, calc(var(--x) + var(--w) * .45) 30%, calc(var(--x) - var(--w) * .25) 70%;
+  animation: wx-drift var(--t) linear infinite; animation-delay: var(--dl); transform: translate3d(-100%, 0, 0); }
+.wx-c1 { --y: -4%; --h: 36%; --w: 68%; --x: 40%; --o: .75; --t: 70s; --dl: -12s; }
+.wx-c2 { --y: 16%; --h: 32%; --w: 52%; --x: 55%; --o: .6; --t: 95s; --dl: -60s; }
+.wx-c3 { --y: 34%; --h: 36%; --w: 60%; --x: 35%; --o: .55; --t: 82s; --dl: -30s; }
+.wx-c4 { --y: 52%; --h: 31%; --w: 48%; --x: 60%; --o: .5; --t: 110s; --dl: -85s; }
+.wx-c5 { --y: 66%; --h: 32%; --w: 56%; --x: 45%; --o: .55; --t: 64s; --dl: -45s; }
+.wx-c6 { --y: -4%; --h: 36%; --w: 56%; --x: 55%; --o: .62; --t: 70s; --dl: -47s; }
+.wx-c7 { --y: 16%; --h: 32%; --w: 60%; --x: 40%; --o: .55; --t: 95s; --dl: -12.5s; }
+.wx-c8 { --y: 34%; --h: 36%; --w: 48%; --x: 60%; --o: .5; --t: 82s; --dl: -71s; }
+.wx-c9 { --y: 52%; --h: 31%; --w: 60%; --x: 50%; --o: .5; --t: 110s; --dl: -30s; }
+.wx-c10 { --y: 66%; --h: 32%; --w: 52%; --x: 35%; --o: .5; --t: 64s; --dl: -13s; }
+.wx-fog.wx-game .wx-c { opacity: calc(var(--o) * .45); }
+.wx-fog.wx-game :is(.wx-c1, .wx-c6) { --y: -8%; } .wx-fog.wx-game :is(.wx-c2, .wx-c7) { --y: 4%; } .wx-fog.wx-game :is(.wx-c3, .wx-c8) { --y: 14%; }
+.wx-fog.wx-game :is(.wx-c4, .wx-c9) { --y: 26%; --o: .4; } .wx-fog.wx-game :is(.wx-c5, .wx-c10) { --y: 38%; --o: .3; }
+.wx-paused i, .wx-fog.wx-paused .wx-c { animation-play-state: paused; }   /* #476: the fog rule sets its own animation, so it needs the stronger selector */
 @keyframes wx-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--wx-d), 0); } }
-@keyframes wx-fog { from { opacity: .75; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .wx i, .wx-fog { animation: none; } }
+@keyframes wx-drift { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(100%, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .wx i, .wx-fog .wx-c { animation: none; } .wx-fog .wx-c { transform: none; } }
 `;
 
 let watching = false;
